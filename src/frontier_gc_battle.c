@@ -1560,6 +1560,17 @@ static bool8 AfterMoveHealEnabled(void)
     return sBattle->roster >= BATTLE_APP_VERSION_AFTER_MOVE_HEAL;
 }
 
+// Request V22 (gba-gc-extension docs/rocky-helmet.md): the holder's item
+// hurting the Pokemon whose contact strike took HP from it (Rocky Helmet).
+static bool8 OnHitItemsEnabled(void)
+{
+    return sBattle->roster >= BATTLE_APP_VERSION_ON_HIT_ITEMS;
+}
+
+// TryRockyHelmet: GetNonDynamaxMaxHP(battlerAtk) / 6 (SetPassiveDamageAmount:
+// at least 1). The 6 is in the code, not the item's holdEffectParam (0).
+#define ITEM_ROCKY_HELMET_DIVISOR 6
+
 static void ResolveConsumable(u16 item, BattleItem *it)
 {
     const u32 param = GetItemHoldEffectParam(item);
@@ -1739,6 +1750,22 @@ static BattleItem ResolveItem(u16 item, u16 species)
             AddItemRecord(&it, x);
         }
         break;
+    // V22: TryRockyHelmet at MOVEEND_ITEM_EFFECTS_TARGET, after each strike of a
+    // contact move that damaged the holder (a substitute excluded; a fainted
+    // holder too), the attacker alive: the attacker loses max HP / 6. The item
+    // is kept. Protective Pads and Punching Glove (the attacker's items that
+    // avoid it) are unsupported items; Magic Guard, Long Reach and the ability
+    // copiers that could bring them, or Klutz to the holder: ContactHitGate.
+    case HOLD_EFFECT_ROCKY_HELMET:
+        if (OnHitItemsEnabled())
+        {
+            BattleItemRecord x = {.kind = BITEM_HP};
+            x.hp.timing = BITIME_CONTACT_HIT;
+            x.hp.op = BIHP_DAMAGE_ATTACKER;
+            x.hp.divisor = ITEM_ROCKY_HELMET_DIVISOR;
+            AddItemRecord(&it, x);
+        }
+        break;
     default:
         break;
     }
@@ -1861,6 +1888,105 @@ static bool8 HpItemAbility(u16 ability, const BattleItem *it)
     }
 }
 
+// V22 (gba-gc-extension docs/rocky-helmet.md 6 and 12, rule B): a contact-hit
+// record (Rocky Helmet) acts unless the attacker has Magic Guard
+// (TryRockyHelmet), Long Reach (IsMoveMakingContact) or an ability copied
+// into it, and not for a holder whose item is off (Klutz, also when a copier
+// takes it). The GC runs none of these abilities and no move that changes
+// abilities (they are unsupported moves). The attacker's moves are no guide:
+// any Pokemon may have to Struggle (contact) and Imposter takes the target's
+// moves, so every Pokemon that can strike the holder counts.
+static bool8 ContactHitItem(const BattleItem *it)
+{
+    u32 i;
+    if (it->cls != BICLASS_RECORDS)
+        return FALSE;
+    for (i = 0; i < it->count; i++)
+    {
+        if (it->records[i].kind == BITEM_HP && it->records[i].hp.timing == BITIME_CONTACT_HIT)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// The holder's own ability copies: it may take Klutz (an Imposter holder that
+// copied Klutz does not use the helmet: the M4-B1c-2a reference).
+static bool8 ContactHitHolderAbility(u16 ability)
+{
+    switch (ability)
+    {
+    case ABILITY_TRACE:
+    case ABILITY_IMPOSTER:
+    case ABILITY_RECEIVER:
+    case ABILITY_POWER_OF_ALCHEMY:
+    case ABILITY_WANDERING_SPIRIT:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+// A Pokemon that can strike the holder: Magic Guard and Long Reach stop the
+// helmet; Trace, Imposter and Wandering Spirit can bring either. Receiver and
+// Power of Alchemy copy a fainted Pokemon of their own side, which needs a
+// partner on the field (`partners`: every format but Single).
+static bool8 ContactHitStrikerAbility(u16 ability, bool8 partners)
+{
+    switch (ability)
+    {
+    case ABILITY_MAGIC_GUARD:
+    case ABILITY_LONG_REACH:
+    case ABILITY_TRACE:
+    case ABILITY_IMPOSTER:
+    case ABILITY_WANDERING_SPIRIT:
+        return TRUE;
+    case ABILITY_RECEIVER:
+    case ABILITY_POWER_OF_ALCHEMY:
+        return partners;
+    default:
+        return FALSE;
+    }
+}
+
+// Per holder, by format: who can strike it is every Pokemon of the other side
+// (Single, Rotation: any of them may come in or rotate to the front), and in
+// Double and Triple also every other Pokemon of its own side (a partner's
+// move that hits every adjacent Pokemon; any of them may come in). Returns the
+// first ability that turns every item off, ABILITY_NONE if none does.
+static u16 ContactHitGate(const BattleRequest *r)
+{
+    const bool8 ownSide = r->format == BATTLE_FORMAT_DOUBLE || r->format == BATTLE_FORMAT_TRIPLE;
+    const bool8 partners = r->format != BATTLE_FORMAT_SINGLE;
+    u32 side, i, other, j;
+    for (side = 0; side < 2; side++)
+    {
+        const BattleEntry *e = side ? r->opponent : r->player;
+        const u32 count = side ? r->opponent_count : r->player_count;
+        for (i = 0; i < count; i++)
+        {
+            if (!ContactHitItem(&e[i].mon.item))
+                continue;
+            if (ContactHitHolderAbility(e[i].record.ability))
+                return e[i].record.ability;
+            for (other = 0; other < 2; other++)
+            {
+                const BattleEntry *x = other ? r->opponent : r->player;
+                const u32 n = other ? r->opponent_count : r->player_count;
+                if (other == side && !ownSide)
+                    continue;
+                for (j = 0; j < n; j++)
+                {
+                    if (other == side && j == i)
+                        continue;
+                    if (ContactHitStrikerAbility(x[j].record.ability, partners))
+                        return x[j].record.ability;
+                }
+            }
+        }
+    }
+    return ABILITY_NONE;
+}
+
 // The whole battle's items: simulated only if every item is simulated (or has
 // no effect) and no Pokemon has an item ability; otherwise all are off, never
 // a part (RULE_IGNORE_ITEMS). Moves that use items (Knock Off, Thief, Trick,
@@ -1889,6 +2015,9 @@ static u8 CheckItems(const BattleRequest *r, u16 *why)
                 ability = e[i].record.ability;
         }
     }
+    // V22: rule B for each Rocky Helmet holder (ContactHitGate).
+    if (held && ability == ABILITY_NONE)
+        ability = ContactHitGate(r);
     if (held && ability != ABILITY_NONE)
     {
         *why = ability;

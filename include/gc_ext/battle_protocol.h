@@ -38,6 +38,7 @@ extern "C" {
 #define BATTLE_APP_VERSION_CONSUMABLE_ITEMS 19  // V18 + consumable item records (same layout)
 #define BATTLE_APP_VERSION_MOVE_ITEMS 20  // V19 + after-move item records (same layout)
 #define BATTLE_APP_VERSION_AFTER_MOVE_HEAL 21  // V20 + the after-move heal of the HP a move took (same layout)
+#define BATTLE_APP_VERSION_ON_HIT_ITEMS 22  // V21 + the holder's item hurting a contact attacker (same layout)
 #define BATTLE_MODE_VERSION 1
 
 enum BattleFormat { BATTLE_FORMAT_SINGLE = 1, BATTLE_FORMAT_DOUBLE = 2, BATTLE_FORMAT_TRIPLE = 3, BATTLE_FORMAT_ROTATION = 4 };
@@ -495,6 +496,15 @@ const char *battle_ability_kind_name(uint8_t kind);
 //         Once per move, at the V20 point, if the holder started the move and
 //         still stands.
 //       Shell Bell: HP(AFTER_MOVE, HEAL_DEALT, 8).
+//     V22 adds (docs/rocky-helmet.md):
+//       BITEM_HP timing BITIME_CONTACT_HIT with operation BIHP_DAMAGE_ATTACKER
+//         (each only with the other): after each strike of a contact move
+//         that took HP from the holder itself (not its substitute), after the
+//         holder's contact abilities, the attacker loses its max HP / divisor
+//         (at least 1) if it still stands; a holder the strike knocked out
+//         still counts. Divisor 2..255, predicate none, no BIREC_CONSUMED (the
+//         item is kept), at most one contact-hit record per item.
+//       Rocky Helmet: HP(CONTACT_HIT, DAMAGE_ATTACKER, 6).
 // A definition is the item's and never depends on its holder (no species or
 // ability of the holder is resolved into it), so it stays right if the item
 // later changes hands. NONE: no item, or an item with no battle effect in
@@ -528,11 +538,15 @@ enum BattleItemTiming {
     BITIME_V19_COUNT,
     // V20 (docs/items.md section 14).
     BITIME_AFTER_MOVE = 5,    // once after a move the holder used (MOVEEND_LIFE_ORB_SHELL_BELL)
+    BITIME_V21_COUNT,
+    // V22 (docs/rocky-helmet.md):
+    BITIME_CONTACT_HIT = 6,   // each contact strike on the holder (MOVEEND_ITEM_EFFECTS_TARGET)
     BITIME_COUNT
 };
 enum BattleItemHpOperation {
     BIHP_NONE = 0, BIHP_HEAL = 1, BIHP_DAMAGE = 2, BIHP_HEAL_FIXED = 3,
     BIHP_HEAL_DEALT = 4,  // V21, BITIME_AFTER_MOVE only: the HP the holder's move took / divisor (Shell Bell)
+    BIHP_DAMAGE_ATTACKER = 5,  // V22, BITIME_CONTACT_HIT only: the attacker's max HP / divisor (Rocky Helmet)
     BIHP_COUNT
 };
 #define BIVOL_CONFUSION 0x01u   // BITEM_CURE volatile mask: confusion
@@ -611,7 +625,8 @@ typedef struct {
 #define BATTLE_REQUEST_VERSION_CONSUMABLE_ITEMS 19  // V18 + consumable records (same layout, docs/items.md 12)
 #define BATTLE_REQUEST_VERSION_MOVE_ITEMS 20  // V19 + final-stage item modifiers, after-move HP records (same layout, docs/items.md 14)
 #define BATTLE_REQUEST_VERSION_AFTER_MOVE_HEAL 21  // V20 + BIHP_HEAL_DEALT after a move (same layout, docs/shell-bell.md)
-#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_AFTER_MOVE_HEAL
+#define BATTLE_REQUEST_VERSION_ON_HIT_ITEMS 22  // V21 + BIHP_DAMAGE_ATTACKER on a contact hit (same layout, docs/rocky-helmet.md)
+#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_ON_HIT_ITEMS
 #define BATTLE_REQUEST_HEADER 24
 enum StruggleRecoil { BSTRUGGLE_MAX_HP_FLOOR = 1, BSTRUGGLE_MAX_HP_NEAREST = 2 };
 #define BATTLE_MOVE_STRUGGLE 0xffffu  // logical presentation identifier

@@ -505,6 +505,11 @@ static bool item_record_valid(const BattleItemRecord *x, unsigned types, uint8_t
                     x->hp.op == BIHP_HEAL_DEALT && version >= BATTLE_REQUEST_VERSION_AFTER_MOVE_HEAL) &&
                    x->hp.divisor >= 2 && x->hp.pred.kind == BPRED_NONE && !x->hp.pred.arg &&
                    !(x->flags & BIREC_CONSUMED);
+        // V22: the attacker's loss when a contact strike hits the holder (Rocky Helmet).
+        if (x->hp.timing == BITIME_CONTACT_HIT)
+            return version >= BATTLE_REQUEST_VERSION_ON_HIT_ITEMS && x->hp.op == BIHP_DAMAGE_ATTACKER &&
+                   x->hp.divisor >= 2 && x->hp.pred.kind == BPRED_NONE && !x->hp.pred.arg &&
+                   !(x->flags & BIREC_CONSUMED);
         if (x->hp.timing != BITIME_END_TURN || (x->hp.op != BIHP_HEAL && x->hp.op != BIHP_DAMAGE)) return false;
         switch (x->hp.pred.kind) {
         case BPRED_NONE: return !x->hp.pred.arg;
@@ -534,7 +539,7 @@ bool battle_item_valid(const BattleItem *it, uint16_t held_item, unsigned types,
     }
     if (!held_item || !it->count || it->count > BATTLE_MAX_ITEM_RECORDS) return false;
     uint8_t weather = 0, terrain = 0;
-    unsigned cures = 0, endures = 0, after_move = 0;
+    unsigned cures = 0, endures = 0, after_move = 0, contact_hit = 0;
     for (unsigned i = 0; i < it->count; ++i) {
         const BattleItemRecord *x = &it->records[i];
         if (!item_record_valid(x, types, version)) return false;
@@ -543,6 +548,8 @@ bool battle_item_valid(const BattleItem *it, uint16_t held_item, unsigned types,
         // V20, V21: one after-move HP record, Life Orb's loss or Shell Bell's heal (the core
         // runs the first; a second would never act).
         if (x->kind == BITEM_HP && x->hp.timing == BITIME_AFTER_MOVE && ++after_move > 1) return false;
+        // V22: one contact-hit record (a second would never act).
+        if (x->kind == BITEM_HP && x->hp.timing == BITIME_CONTACT_HIT && ++contact_hit > 1) return false;
         uint8_t *seen = x->kind == BITEM_WEATHER_TURNS ? &weather : x->kind == BITEM_TERRAIN_TURNS ? &terrain : NULL;
         if (seen) {
             if (*seen & x->arg0) return false;
