@@ -2067,6 +2067,7 @@ struct LabMon
     u16 moves[MAX_MON_MOVES];
     u8 custom;  // sLabAbilities index: replaces the resolved ability (V13 PoC)
     u16 item;   // V17: the held item (ITEM_NONE before V17 fixtures)
+    u8 pp;      // M4-B1c-2c: every move starts with this PP (0 = full); a Pokemon runs out and Struggles
 };
 
 struct LabFixture
@@ -2105,6 +2106,8 @@ static const BattleModifier sLabAbilities[] = {
     {SPECIES_##species, num, level, hp, status, {__VA_ARGS__}, LAB_CUSTOM_##custom}
 #define LMI(item, species, num, level, hp, status, ...) \
     {SPECIES_##species, num, level, hp, status, {__VA_ARGS__}, 0, ITEM_##item}
+#define LMIP(item, species, num, level, hp, status, pp, ...) \
+    {SPECIES_##species, num, level, hp, status, {__VA_ARGS__}, 0, ITEM_##item, pp}
 static const struct LabFixture sLabFixtures[] = {
     [1] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Sturdy: survives at 1 HP from full, then faints
         {LM(BLASTOISE, 0, 50, 100, 0, MOVE_WATER_GUN)},
@@ -2576,10 +2579,126 @@ static const struct LabFixture sLabFixtures[] = {
         {LMI(LIFE_ORB, DITTO, 2, 50, 100, 0, MOVE_TACKLE)},
         {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
         BATTLE_APP_VERSION_CONSUMABLE_ITEMS, 0},
+    // M4-B1c-2c (gba-gc-extension docs/rocky-helmet.md section 13): Rocky
+    // Helmet (request V22) on the GBA -> GC path. Strict items where the
+    // exporter must accept; the gates of rule B in every format, strict
+    // (refused on the GBA) and not (every item off). Machamp is Guts (ability
+    // 0), Snorlax Immunity, Ferrothorn Iron Barbs, Sharpedo Rough Skin,
+    // Clefable Magic Guard (1), Decidueye Long Reach (2), Ditto Imposter (2),
+    // Porygon2 Trace, Passimian Receiver, Cofagrigus Mummy.
+    [99] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // both hold it: Machamp's Tackle, then Snorlax's Body Slam, each loses max HP / 6
+        {LMI(ROCKY_HELMET, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_BODY_SLAM)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [100] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Iron Barbs (max HP / 8), then the helmet
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, FERROTHORN, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [101] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Rough Skin, then the helmet
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, SHARPEDO, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [102] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Rough Skin knocks the attacker (10 %) out: no helmet
+        {LMI(NONE, MACHAMP, 0, 50, 10, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, SHARPEDO, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [103] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Double Kick: one helmet per strike
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_DOUBLE_KICK)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [104] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Double Kick at 15 %: the helmet knocks Machamp out after strike 1, no strike 2
+        {LMI(NONE, MACHAMP, 0, 50, 15, 0, MOVE_DOUBLE_KICK)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [105] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // the hit knocks the holder (5 %) out: the helmet still fires
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 5, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [106] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Tackle, Snorlax's substitute takes the next Tackle (no helmet), Double Kick breaks it and hits (one)
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE, MOVE_DOUBLE_KICK)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SUBSTITUTE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [107] = {BATTLE_FORMAT_DOUBLE, 2, FALSE, {  // Breaking Swipe (contact, both foes) into Ferrothorn (Iron Barbs) and Snorlax, both holders
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_BREAKING_SWIPE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(ROCKY_HELMET, FERROTHORN, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [108] = {BATTLE_FORMAT_TRIPLE, 3, FALSE, {  // three holders: the left Machamp's Breaking Swipe reaches two, the centre's Tackle one
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_BREAKING_SWIPE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [109] = {BATTLE_FORMAT_ROTATION, 3, FALSE, {  // three holders: the front Machamp's Tackle into whichever holder is in front
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [110] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Machamp has 1 PP: Tackle, then Struggle: hit, recoil, Rough Skin, helmet (V22)
+        {LMI(ROCKY_HELMET, SHARPEDO, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMIP(NONE, MACHAMP, 0, 50, 100, 0, 1, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [111] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // the same at 50 %: Struggle's recoil knocks Machamp out, no Rough Skin, no helmet
+        {LMI(ROCKY_HELMET, SHARPEDO, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMIP(NONE, MACHAMP, 0, 50, 50, 0, 1, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [112] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // gate: the foe's Magic Guard: every item off
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, CLEFABLE, 1, 50, 100, 0, MOVE_BODY_SLAM)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [113] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // gate, strict items: the foe's Long Reach: refused
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, DECIDUEYE, 2, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [114] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // the attacker's Protective Pads (unsupported item): every item off
+        {LMI(PROTECTIVE_PADS, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [115] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // the holder's own Magic Guard is no gate: accepted, the helmet fires
+        {LMI(ROCKY_HELMET, CLEFABLE, 1, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [116] = {BATTLE_FORMAT_DOUBLE, 2, FALSE, {  // gate, strict items: the partner's Magic Guard: refused
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, CLEFABLE, 1, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [117] = {BATTLE_FORMAT_DOUBLE, 3, FALSE, {  // gate: Imposter in the foe's reserve: every item off
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, DITTO, 2, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [118] = {BATTLE_FORMAT_DOUBLE, 2, FALSE, {  // Mummy beside the holders is no gate: accepted, each Bite (contact; Cofagrigus is a Ghost) into a holder fires
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(ROCKY_HELMET, COFAGRIGUS, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_BITE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_BITE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [119] = {BATTLE_FORMAT_TRIPLE, 3, FALSE, {  // gate, strict items: the far foe's Trace: refused
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, PORYGON2, 0, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [120] = {BATTLE_FORMAT_TRIPLE, 3, FALSE, {  // gate: the partner's Long Reach: every item off
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, DECIDUEYE, 2, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [121] = {BATTLE_FORMAT_ROTATION, 3, FALSE, {  // Magic Guard and Receiver beside the holder are no gate: accepted
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, CLEFABLE, 1, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, PASSIMIAN, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [122] = {BATTLE_FORMAT_ROTATION, 3, FALSE, {  // gate: the foe's Receiver: every item off
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, PASSIMIAN, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [123] = {BATTLE_FORMAT_ROTATION, 3, FALSE, {  // gate, strict items: Magic Guard third on the foe's side: refused
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)},
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, CLEFABLE, 1, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [124] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // V21: the helmet is unsupported: every item off
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_AFTER_MOVE_HEAL, 0},
+    [125] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // V21, strict items: refused
+        {LMI(NONE, MACHAMP, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(ROCKY_HELMET, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE)}},
+        BATTLE_APP_VERSION_AFTER_MOVE_HEAL, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
 };
 #undef LM
 #undef LMC
 #undef LMI
+#undef LMIP
 #define LAB_FIXTURE_COUNT (ARRAY_COUNT(sLabFixtures) - 1)
 #define LAB_BATTLE_ID(fixture) (0x4C414200u | (fixture))  // "LAB" + fixture: the GC's seed
 
@@ -2608,6 +2727,10 @@ static bool8 BuildLabEntries(BattleRequest *request, const u8 **reason)
                 {
                     u8 pp = 0;
                     SetMonData(mon, MON_DATA_PP1 + m, &pp);
+                }
+                else if (spec->pp)
+                {
+                    SetMonData(mon, MON_DATA_PP1 + m, &spec->pp);
                 }
             }
             hp = GetMonData(mon, MON_DATA_MAX_HP) * spec->hpPercent / 100;

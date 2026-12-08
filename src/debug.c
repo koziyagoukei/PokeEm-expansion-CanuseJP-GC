@@ -709,6 +709,7 @@ STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcAbilityLab) - 1 <= DEBUG_MAX_MENU
 // is full and keeps its numbers).
 // M4-B1c-1c: L84-L98 (V19-V21: Imposter beside Life Orb, Shell Bell, controls)
 // follow in the same list; L73-L83 keep their places.
+// M4-B1c-2c: L99-L125 (V22 Rocky Helmet, its gates, V21 controls) follow.
 static const struct DebugMenuOption sDebugMenu_Actions_GcV20Lab[] =
 {
     { COMPOUND_STRING("{ENG}L73 V20 Life Orb Single"), DebugAction_GcAbilityLab, (const void *)73 },
@@ -737,8 +738,36 @@ static const struct DebugMenuOption sDebugMenu_Actions_GcV20Lab[] =
     { COMPOUND_STRING("{ENG}L96 V21 Shell Bell/Magic Guard"), DebugAction_GcAbilityLab, (const void *)96 },
     { COMPOUND_STRING("{ENG}L97 V21 Sheer Force/Magic Guard"), DebugAction_GcAbilityLab, (const void *)97 },
     { COMPOUND_STRING("{ENG}L98 V19 Imposter Life Orb"), DebugAction_GcAbilityLab, (const void *)98 },
+    { COMPOUND_STRING("{ENG}L99 V22 helmet both sides"), DebugAction_GcAbilityLab, (const void *)99 },
+    { COMPOUND_STRING("{ENG}L100 V22 helmet Iron Barbs"), DebugAction_GcAbilityLab, (const void *)100 },
+    { COMPOUND_STRING("{ENG}L101 V22 helmet Rough Skin"), DebugAction_GcAbilityLab, (const void *)101 },
+    { COMPOUND_STRING("{ENG}L102 V22 Rough Skin KO"), DebugAction_GcAbilityLab, (const void *)102 },
+    { COMPOUND_STRING("{ENG}L103 V22 helmet multi-hit"), DebugAction_GcAbilityLab, (const void *)103 },
+    { COMPOUND_STRING("{ENG}L104 V22 helmet KO mid move"), DebugAction_GcAbilityLab, (const void *)104 },
+    { COMPOUND_STRING("{ENG}L105 V22 holder KO fires"), DebugAction_GcAbilityLab, (const void *)105 },
+    { COMPOUND_STRING("{ENG}L106 V22 helmet substitute"), DebugAction_GcAbilityLab, (const void *)106 },
+    { COMPOUND_STRING("{ENG}L107 V22 helmet Double spread"), DebugAction_GcAbilityLab, (const void *)107 },
+    { COMPOUND_STRING("{ENG}L108 V22 helmet Triple"), DebugAction_GcAbilityLab, (const void *)108 },
+    { COMPOUND_STRING("{ENG}L109 V22 helmet Rotation"), DebugAction_GcAbilityLab, (const void *)109 },
+    { COMPOUND_STRING("{ENG}L110 V22 Struggle order"), DebugAction_GcAbilityLab, (const void *)110 },
+    { COMPOUND_STRING("{ENG}L111 V22 Struggle recoil KO"), DebugAction_GcAbilityLab, (const void *)111 },
+    { COMPOUND_STRING("{ENG}L112 V22 gate Magic Guard"), DebugAction_GcAbilityLab, (const void *)112 },
+    { COMPOUND_STRING("{ENG}L113 V22 strict Long Reach"), DebugAction_GcAbilityLab, (const void *)113 },
+    { COMPOUND_STRING("{ENG}L114 V22 Protective Pads"), DebugAction_GcAbilityLab, (const void *)114 },
+    { COMPOUND_STRING("{ENG}L115 V22 holder Magic Guard"), DebugAction_GcAbilityLab, (const void *)115 },
+    { COMPOUND_STRING("{ENG}L116 V22 strict partner MG Dbl"), DebugAction_GcAbilityLab, (const void *)116 },
+    { COMPOUND_STRING("{ENG}L117 V22 gate Imposter Dbl"), DebugAction_GcAbilityLab, (const void *)117 },
+    { COMPOUND_STRING("{ENG}L118 V22 Mummy safe Dbl"), DebugAction_GcAbilityLab, (const void *)118 },
+    { COMPOUND_STRING("{ENG}L119 V22 strict Trace Triple"), DebugAction_GcAbilityLab, (const void *)119 },
+    { COMPOUND_STRING("{ENG}L120 V22 gate Long Reach Tri"), DebugAction_GcAbilityLab, (const void *)120 },
+    { COMPOUND_STRING("{ENG}L121 V22 safe Rotation"), DebugAction_GcAbilityLab, (const void *)121 },
+    { COMPOUND_STRING("{ENG}L122 V22 gate Receiver Rot"), DebugAction_GcAbilityLab, (const void *)122 },
+    { COMPOUND_STRING("{ENG}L123 V22 strict MG Rotation"), DebugAction_GcAbilityLab, (const void *)123 },
+    { COMPOUND_STRING("{ENG}L124 V21 helmet off"), DebugAction_GcAbilityLab, (const void *)124 },
+    { COMPOUND_STRING("{ENG}L125 V21 strict helmet"), DebugAction_GcAbilityLab, (const void *)125 },
     { NULL }
 };
+STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcV20Lab) - 1 <= DEBUG_MAX_MENU_ITEMS, DebugGcV20LabMenuFits);
 
 static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
 {
@@ -757,7 +786,7 @@ static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
     { COMPOUND_STRING("{JPN}しゅぞくランダムを ためす"), DebugAction_Selection_Init, &sSpeciesGeneratorSelection },
     { COMPOUND_STRING("{JPN}どうぐランダムを ためす"), DebugAction_Selection_Init, &sItemGeneratorSelection },
     { COMPOUND_STRING("{JPN}ミツルチュートリアル"),    DebugAction_ExecuteScript, Debug_EventScript_WallyTutorial },
-    { COMPOUND_STRING("{ENG}GC V20-V21 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcV20Lab },
+    { COMPOUND_STRING("{ENG}GC V20-V22 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcV20Lab },
     { COMPOUND_STRING("{ENG}GC Extension Mode"), DebugAction_ExecuteScript, Debug_EventScript_GcExtensionMode },
     { COMPOUND_STRING("{ENG}GC Battle (show only)"), DebugAction_ExecuteScript, Debug_EventScript_GcBattleWeak },
     { COMPOUND_STRING("{ENG}GC Battle (apply HP/PP)"), DebugAction_ExecuteScript, Debug_EventScript_GcBattleWeakApply },

@@ -67,7 +67,7 @@ TEST("GC V21 Lab export: fixtures L84-L98 (Imposter beside Life Orb, Shell Bell,
     enum { CAPACITY = BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES) };
     struct FrontierGcExportResult r;
     u32 lab;
-    EXPECT_EQ(FrontierGcBattle_TestLabCount(), LAST_C1C_LAB);
+    EXPECT_GE(FrontierGcBattle_TestLabCount(), LAST_C1C_LAB);  // M4-B1c-2c adds L99-
     for (lab = FIRST_C1C_LAB; lab <= LAST_C1C_LAB; lab++)
         PARAMETRIZE_LABEL("L%d", lab) {}
     lab = FIRST_C1C_LAB + gFunctionTestRunnerState->runParameter;
