@@ -476,6 +476,7 @@ const char *battle_item_kind_name(uint8_t kind) {
     case BITEM_HP: return "hp";
     case BITEM_CURE: return "cure";
     case BITEM_ENDURE: return "endure";
+    case BITEM_STAGE: return "stage";
     default: return "unknown";
     }
 }
@@ -483,8 +484,26 @@ const char *battle_item_kind_name(uint8_t kind) {
 // V19 consumable records: the status mask may name BST_SLEEP .. BST_FROSTBITE.
 #define BIRS_STATUS_ALL ((uint8_t)(((1u << (BST_FROSTBITE + 1)) - 1u) & ~1u))
 
+// V23: exactly the records of Weakness Policy, Kee Berry and Maranga Berry,
+// the ones checked against the game. Another stat, a drop, another step or
+// another pairing is refused although the fields could say it.
+static bool item_stage_valid(const BattleItemRecord *x) {
+    if (x->flags != BIREC_CONSUMED) return false;
+    if (x->stage.timing == BITIME_TARGET_HIT)
+        return x->stage.condition == BISTG_SUPER_EFFECTIVE && !x->stage.arg &&
+               x->stage.stats == ((1u << BSTAT_ATK) | (1u << BSTAT_SPA)) && x->stage.delta == 2 &&
+               x->stage.rule == BISTG_ALWAYS;
+    if (x->stage.timing == BITIME_MOVE_DAMAGED)
+        return x->stage.condition == BISTG_MOVE_CATEGORY &&
+               (x->stage.arg == BCAT_PHYSICAL ? x->stage.stats == 1u << BSTAT_DEF :
+                x->stage.arg == BCAT_SPECIAL && x->stage.stats == 1u << BSTAT_SPD) &&
+               x->stage.delta == 1 && x->stage.rule == BISTG_NEEDS_ROOM;
+    return false;
+}
+
 static bool item_record_valid(const BattleItemRecord *x, unsigned types, uint8_t version) {
     const bool v19 = version >= BATTLE_REQUEST_VERSION_CONSUMABLE_ITEMS;
+    if (x->kind == BITEM_STAGE) return version >= BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS && item_stage_valid(x);
     // V19: BIREC_CONSUMED on the records that can use the item up; no other flag.
     const bool consumable = x->kind == BITEM_HP || x->kind == BITEM_CURE || x->kind == BITEM_ENDURE;
     if (x->flags & ~(v19 && consumable ? BIREC_CONSUMED : 0u)) return false;
@@ -543,6 +562,7 @@ bool battle_item_valid(const BattleItem *it, uint16_t held_item, unsigned types,
     for (unsigned i = 0; i < it->count; ++i) {
         const BattleItemRecord *x = &it->records[i];
         if (!item_record_valid(x, types, version)) return false;
+        if (x->kind == BITEM_STAGE && it->count != 1) return false;  // V23: the item's only record
         // V19: one cure and one endure record at most (two would contradict each other).
         if ((x->kind == BITEM_CURE && ++cures > 1) || (x->kind == BITEM_ENDURE && ++endures > 1)) return false;
         // V20, V21: one after-move HP record, Life Orb's loss or Shell Bell's heal (the core
@@ -587,6 +607,16 @@ static void item_encode(const BattleItem *it, uint8_t *p) {
             q[7] = x->flags;
             continue;
         }
+        if (x->kind == BITEM_STAGE) {  // V23
+            q[1] = x->stage.timing;
+            q[2] = x->stage.condition;
+            q[3] = x->stage.arg;
+            q[4] = x->stage.stats;
+            q[5] = (uint8_t)x->stage.delta;
+            q[6] = x->stage.rule;
+            q[7] = x->flags;
+            continue;
+        }
         q[1] = x->arg0;
         q[2] = x->arg1;
         q[3] = x->arg2;
@@ -615,6 +645,16 @@ static unsigned item_decode(const uint8_t *p, uint32_t available, BattleItem *it
             x->hp.divisor = q[3];
             x->hp.pred = (BattlePredicate){q[4], q[5]};
             x->hp.reserved = q[6];
+            x->flags = q[7];
+            continue;
+        }
+        if (q[0] == BITEM_STAGE) {  // likewise
+            x->stage.timing = q[1];
+            x->stage.condition = q[2];
+            x->stage.arg = q[3];
+            x->stage.stats = q[4];
+            x->stage.delta = (int8_t)q[5];
+            x->stage.rule = q[6];
             x->flags = q[7];
             continue;
         }

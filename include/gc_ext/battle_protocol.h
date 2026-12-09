@@ -39,6 +39,7 @@ extern "C" {
 #define BATTLE_APP_VERSION_MOVE_ITEMS 20  // V19 + after-move item records (same layout)
 #define BATTLE_APP_VERSION_AFTER_MOVE_HEAL 21  // V20 + the after-move heal of the HP a move took (same layout)
 #define BATTLE_APP_VERSION_ON_HIT_ITEMS 22  // V21 + the holder's item hurting a contact attacker (same layout)
+#define BATTLE_APP_VERSION_HIT_STAT_ITEMS 23  // V22 + items raising the stages of the holder that was hit (same layout)
 #define BATTLE_MODE_VERSION 1
 
 enum BattleFormat { BATTLE_FORMAT_SINGLE = 1, BATTLE_FORMAT_DOUBLE = 2, BATTLE_FORMAT_TRIPLE = 3, BATTLE_FORMAT_ROTATION = 4 };
@@ -505,6 +506,20 @@ const char *battle_ability_kind_name(uint8_t kind);
 //         still counts. Divisor 2..255, predicate none, no BIREC_CONSUMED (the
 //         item is kept), at most one contact-hit record per item.
 //       Rocky Helmet: HP(CONTACT_HIT, DAMAGE_ATTACKER, 6).
+//     V23 adds (docs/weakness-policy.md):
+//     BITEM_STAGE (V23):    1 u8 timing (BITIME_TARGET_HIT or BITIME_MOVE_DAMAGED)
+//                          2 u8 condition (BISTG_SUPER_EFFECTIVE or BISTG_MOVE_CATEGORY)
+//                          3 u8 its argument (BCAT_* for MOVE_CATEGORY, else 0)
+//                          4 u8 stat mask (1 << BSTAT_*)  5 s8 stages  6 u8 rule (BISTG_ALWAYS / NEEDS_ROOM)
+//                          7 u8 flags (BIREC_CONSUMED)
+//       A holder that was hit itself (not its substitute) and still stands
+//       gets the stages, trimmed at +6, and the item is used up. It is the
+//       item's only record, and only these three forms are valid:
+//       Weakness Policy: STAGE(TARGET_HIT, SUPER_EFFECTIVE, 0, ATK | SPA, +2, ALWAYS)
+//         after each strike, until used up; also used up when both are at +6.
+//       Kee Berry:       STAGE(MOVE_DAMAGED, MOVE_CATEGORY, PHYSICAL, DEF, +1, NEEDS_ROOM)
+//       Maranga Berry:   STAGE(MOVE_DAMAGED, MOVE_CATEGORY, SPECIAL, SPD, +1, NEEDS_ROOM)
+//         once after the whole move; kept when the stat is at +6.
 // A definition is the item's and never depends on its holder (no species or
 // ability of the holder is resolved into it), so it stays right if the item
 // later changes hands. NONE: no item, or an item with no battle effect in
@@ -523,6 +538,9 @@ enum BattleItemKind {
     // Request V19 (docs/items.md section 12).
     BITEM_CURE = 5,           // the holder's status / confusion cured (`cure`)
     BITEM_ENDURE = 6,         // the holder survives a lethal hit with 1 HP (`endure`)
+    BITEM_V22_COUNT,
+    // Request V23 (docs/weakness-policy.md).
+    BITEM_STAGE = 7,          // the stages of a holder that was hit (`stage`)
     BITEM_COUNT
 };
 // When a BITEM_HP record acts. Each timing is one fixed point of the core's
@@ -541,6 +559,10 @@ enum BattleItemTiming {
     BITIME_V21_COUNT,
     // V22 (docs/rocky-helmet.md):
     BITIME_CONTACT_HIT = 6,   // each contact strike on the holder (MOVEEND_ITEM_EFFECTS_TARGET)
+    BITIME_V22_COUNT,
+    // V23 (docs/weakness-policy.md): BITEM_STAGE only.
+    BITIME_TARGET_HIT = 7,    // each strike on the holder itself (MOVEEND_ITEM_EFFECTS_TARGET)
+    BITIME_MOVE_DAMAGED = 8,  // once after a move that hit the holder (MOVEEND_KEE_MARANGA_HP_THRESHOLD_ITEM_TARGET)
     BITIME_COUNT
 };
 enum BattleItemHpOperation {
@@ -548,6 +570,16 @@ enum BattleItemHpOperation {
     BIHP_HEAL_DEALT = 4,  // V21, BITIME_AFTER_MOVE only: the HP the holder's move took / divisor (Shell Bell)
     BIHP_DAMAGE_ATTACKER = 5,  // V22, BITIME_CONTACT_HIT only: the attacker's max HP / divisor (Rocky Helmet)
     BIHP_COUNT
+};
+// V23 BITEM_STAGE: what the hit must be, and what happens at +6.
+enum BattleItemStageCondition {
+    BISTG_NONE = 0,
+    BISTG_SUPER_EFFECTIVE = 1,  // the strike was super effective (argument 0)
+    BISTG_MOVE_CATEGORY = 2,    // the move that ran was of the category in the argument (BCAT_*)
+};
+enum BattleItemStageRule {
+    BISTG_ALWAYS = 0,      // acts (and is used up) even if no stage can rise
+    BISTG_NEEDS_ROOM = 1,  // acts only if the stage can rise
 };
 #define BIVOL_CONFUSION 0x01u   // BITEM_CURE volatile mask: confusion
 #define BIVOL_ALL BIVOL_CONFUSION
@@ -568,6 +600,12 @@ typedef struct {
         } hp;                                  // BITEM_HP (V18)
         struct { uint8_t timing, status, volatiles; } cure;      // BITEM_CURE (V19)
         struct { uint8_t timing, condition, reserved; } endure;  // BITEM_ENDURE (V19)
+        struct {
+            uint8_t timing, condition, arg;    // BITIME_*, BISTG_*, its argument
+            uint8_t stats;                     // 1 << BSTAT_*
+            int8_t delta;
+            uint8_t rule;                      // BISTG_ALWAYS / BISTG_NEEDS_ROOM
+        } stage;                               // BITEM_STAGE (V23)
     };
     uint8_t flags;  // 0 (reserved)
 } BattleItemRecord;
@@ -626,7 +664,8 @@ typedef struct {
 #define BATTLE_REQUEST_VERSION_MOVE_ITEMS 20  // V19 + final-stage item modifiers, after-move HP records (same layout, docs/items.md 14)
 #define BATTLE_REQUEST_VERSION_AFTER_MOVE_HEAL 21  // V20 + BIHP_HEAL_DEALT after a move (same layout, docs/shell-bell.md)
 #define BATTLE_REQUEST_VERSION_ON_HIT_ITEMS 22  // V21 + BIHP_DAMAGE_ATTACKER on a contact hit (same layout, docs/rocky-helmet.md)
-#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_ON_HIT_ITEMS
+#define BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS 23  // V22 + BITEM_STAGE records (same layout, docs/weakness-policy.md)
+#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS
 #define BATTLE_REQUEST_HEADER 24
 enum StruggleRecoil { BSTRUGGLE_MAX_HP_FLOOR = 1, BSTRUGGLE_MAX_HP_NEAREST = 2 };
 #define BATTLE_MOVE_STRUGGLE 0xffffu  // logical presentation identifier

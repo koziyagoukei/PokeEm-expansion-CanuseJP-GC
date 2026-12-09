@@ -1534,7 +1534,8 @@ static BattleItemRecord ItemModifier(BattleModifier mod)
 // Request V19 consumable items (gba-gc-extension docs/items.md section 12),
 // from this build's ItemBattleEffects: the HP berries (ItemHealHp) and the
 // status berries (TryCure*), each used up when it acts. Every other berry
-// (stat, pinch, type-resist, confusion-heal, Leppa ...) stays UNSUPPORTED.
+// (stat, pinch, type-resist, confusion-heal, Leppa ...) stays UNSUPPORTED,
+// except Kee and Maranga Berry from V23.
 static bool8 ConsumableItemsEnabled(void)
 {
     return sBattle->roster >= BATTLE_APP_VERSION_CONSUMABLE_ITEMS;
@@ -1565,6 +1566,13 @@ static bool8 AfterMoveHealEnabled(void)
 static bool8 OnHitItemsEnabled(void)
 {
     return sBattle->roster >= BATTLE_APP_VERSION_ON_HIT_ITEMS;
+}
+
+// Request V23 (gba-gc-extension docs/weakness-policy.md): the holder's stages
+// change when it is hit (Weakness Policy, Kee Berry, Maranga Berry).
+static bool8 HitStatItemsEnabled(void)
+{
+    return sBattle->roster >= BATTLE_APP_VERSION_HIT_STAT_ITEMS;
 }
 
 // TryRockyHelmet: GetNonDynamaxMaxHP(battlerAtk) / 6 (SetPassiveDamageAmount:
@@ -1604,10 +1612,25 @@ static void ResolveConsumable(u16 item, BattleItem *it)
                       | 1u << BST_SLEEP | 1u << BST_FREEZE | 1u << BST_FROSTBITE;
         x.cure.volatiles = BIVOL_CONFUSION;
         break;
+    // V23: DamagedStatBoostBerryEffect at MOVEEND_KEE_MARANGA_HP_THRESHOLD_ITEM_TARGET,
+    // once after a move of the berry's category hit the holder: +1 unless the
+    // stat is at +6 (then it is kept). What the GC cannot follow: HitStatGate.
+    case HOLD_EFFECT_KEE_BERRY:
+    case HOLD_EFFECT_MARANGA_BERRY:
+        if (!HitStatItemsEnabled())
+            return;
+        x.kind = BITEM_STAGE;
+        x.stage.timing = BITIME_MOVE_DAMAGED;
+        x.stage.condition = BISTG_MOVE_CATEGORY;
+        x.stage.arg = GetItemHoldEffect(item) == HOLD_EFFECT_KEE_BERRY ? BCAT_PHYSICAL : BCAT_SPECIAL;
+        x.stage.stats = 1u << (GetItemHoldEffect(item) == HOLD_EFFECT_KEE_BERRY ? BSTAT_DEF : BSTAT_SPD);
+        x.stage.delta = 1;
+        x.stage.rule = BISTG_NEEDS_ROOM;
+        break;
     default:
         return;
     }
-    if (x.kind != BITEM_HP)
+    if (x.kind == BITEM_NONE)
     {
         x.kind = BITEM_CURE;
         x.cure.timing = BITIME_STATUS;
@@ -1763,6 +1786,22 @@ static BattleItem ResolveItem(u16 item, u16 species)
             x.hp.timing = BITIME_CONTACT_HIT;
             x.hp.op = BIHP_DAMAGE_ATTACKER;
             x.hp.divisor = ITEM_ROCKY_HELMET_DIVISOR;
+            AddItemRecord(&it, x);
+        }
+        break;
+    // V23: TryWeaknessPolicy at MOVEEND_ITEM_EFFECTS_TARGET, after each strike
+    // on the holder itself, the holder alive: a super-effective one gives
+    // Attack and Sp. Atk +2 each and uses the item up, at +6 too. What the GC
+    // cannot follow (the types both sides have then): HitStatGate.
+    case HOLD_EFFECT_WEAKNESS_POLICY:
+        if (HitStatItemsEnabled())
+        {
+            BattleItemRecord x = {.kind = BITEM_STAGE, .flags = BIREC_CONSUMED};
+            x.stage.timing = BITIME_TARGET_HIT;
+            x.stage.condition = BISTG_SUPER_EFFECTIVE;
+            x.stage.stats = 1u << BSTAT_ATK | 1u << BSTAT_SPA;
+            x.stage.delta = 2;
+            x.stage.rule = BISTG_ALWAYS;
             AddItemRecord(&it, x);
         }
         break;
@@ -1987,6 +2026,176 @@ static u16 ContactHitGate(const BattleRequest *r)
     return ABILITY_NONE;
 }
 
+// V23 (gba-gc-extension docs/weakness-policy.md 15.4): the abilities with
+// which a stage record acts differently here than in ItemBattleEffects on a
+// hit that lands in both, each item its own. The GC runs none of them and no
+// move that changes abilities or types. An ability that only stops or allows
+// the hit itself, or moves a stage at another time, is not in these lists: the
+// battle differs there with or without the item. The record of an item that
+// changes stages on a hit, or NULL.
+static const BattleItemRecord *HitStatRecord(const BattleItem *it)
+{
+    if (it->cls != BICLASS_RECORDS || it->count != 1 || it->records[0].kind != BITEM_STAGE)
+        return NULL;
+    return &it->records[0];
+}
+
+// The holder's own ability. Every item: Contrary and Simple change the stages,
+// the copiers can take one of the others. Weakness Policy: what changes its
+// types or the matchup, or blocks the damage without stopping the hit. Kee and
+// Maranga Berry: what moves the berry's own stat with the same hit, before the
+// berry, so that its +6 test goes the other way.
+static bool8 HitStatHolderAbility(u16 ability, const BattleItemRecord *x)
+{
+    const bool8 policy = x->stage.condition == BISTG_SUPER_EFFECTIVE;
+    const bool8 physical = !policy && x->stage.arg == BCAT_PHYSICAL;
+    switch (ability)
+    {
+    case ABILITY_CONTRARY:
+    case ABILITY_SIMPLE:
+    case ABILITY_TRACE:
+    case ABILITY_IMPOSTER:
+    case ABILITY_RECEIVER:
+    case ABILITY_POWER_OF_ALCHEMY:
+    case ABILITY_WANDERING_SPIRIT:
+        return TRUE;
+    case ABILITY_DISGUISE:
+    case ABILITY_ICE_FACE:
+    case ABILITY_COLOR_CHANGE:
+    case ABILITY_PROTEAN:
+    case ABILITY_LIBERO:
+    case ABILITY_FORECAST:
+    case ABILITY_MIMICRY:
+    case ABILITY_ZEN_MODE:    // Galarian: Fire added
+    case ABILITY_TERA_SHELL:
+    case ABILITY_TERA_SHIFT:  // becomes the form with Tera Shell
+        return policy;
+    case ABILITY_ANGER_SHELL:
+        return !policy;
+    case ABILITY_WEAK_ARMOR:
+    case ABILITY_STAMINA:
+    case ABILITY_WATER_COMPACTION:
+        return physical;
+    default:
+        return FALSE;
+    }
+}
+
+static bool8 KnowsWeatherBall(const BattleEntry *e)
+{
+    u32 i;
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        if (e->record.moves[i] != MOVE_NONE && GetMoveEffect(e->record.moves[i]) == EFFECT_WEATHER_BALL)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// A Pokemon that can strike the holder. Weakness Policy: what gives its moves
+// another type or matchup (Scrappy is simulated; Mega Sol changes only
+// Weather Ball). Kee and Maranga Berry: Sheer Force skips their stage for the
+// moves it boosts. The copiers as in ContactHitStrikerAbility.
+static bool8 HitStatStrikerAbility(const BattleEntry *e, const BattleItemRecord *x, bool8 partners)
+{
+    const bool8 policy = x->stage.condition == BISTG_SUPER_EFFECTIVE;
+    switch (e->record.ability)
+    {
+    case ABILITY_TRACE:
+    case ABILITY_IMPOSTER:
+    case ABILITY_WANDERING_SPIRIT:
+        return TRUE;
+    case ABILITY_RECEIVER:
+    case ABILITY_POWER_OF_ALCHEMY:
+        return partners;
+    case ABILITY_NORMALIZE:
+    case ABILITY_AERILATE:
+    case ABILITY_PIXILATE:
+    case ABILITY_REFRIGERATE:
+    case ABILITY_GALVANIZE:
+    case ABILITY_DRAGONIZE:
+    case ABILITY_LIQUID_VOICE:
+    case ABILITY_MINDS_EYE:
+        return policy;
+    case ABILITY_MEGA_SOL:
+        return policy && KnowsWeatherBall(e);
+    case ABILITY_SHEER_FORCE:
+        return !policy;
+    default:
+        return FALSE;
+    }
+}
+
+// Weakness Policy, any Pokemon of the battle: Delta Stream takes a Flying
+// type's weaknesses away; the other weathers the GC does not run give Weather
+// Ball another type, if a Pokemon that can strike the holder knows it.
+static bool8 HitStatFieldAbility(u16 ability, bool8 weatherBall)
+{
+    switch (ability)
+    {
+    case ABILITY_DELTA_STREAM:
+        return TRUE;
+    case ABILITY_PRIMORDIAL_SEA:
+    case ABILITY_DESOLATE_LAND:
+    case ABILITY_ORICHALCUM_PULSE:
+    case ABILITY_SAND_SPIT:
+        return weatherBall;
+    default:
+        return FALSE;
+    }
+}
+
+// Per holder, the strikers by format as in ContactHitGate. Returns the first
+// ability that turns every item off, ABILITY_NONE if none does.
+static u16 HitStatGate(const BattleRequest *r)
+{
+    const bool8 ownSide = r->format == BATTLE_FORMAT_DOUBLE || r->format == BATTLE_FORMAT_TRIPLE;
+    const bool8 partners = r->format != BATTLE_FORMAT_SINGLE;
+    u32 side, i, other, j;
+    for (side = 0; side < 2; side++)
+    {
+        const BattleEntry *e = side ? r->opponent : r->player;
+        const u32 count = side ? r->opponent_count : r->player_count;
+        for (i = 0; i < count; i++)
+        {
+            const BattleItemRecord *x = HitStatRecord(&e[i].mon.item);
+            bool8 weatherBall = FALSE;
+            if (x == NULL)
+                continue;
+            if (HitStatHolderAbility(e[i].record.ability, x))
+                return e[i].record.ability;
+            for (other = 0; other < 2; other++)
+            {
+                const BattleEntry *y = other ? r->opponent : r->player;
+                const u32 n = other ? r->opponent_count : r->player_count;
+                if (other == side && !ownSide)
+                    continue;
+                for (j = 0; j < n; j++)
+                {
+                    if (other == side && j == i)
+                        continue;
+                    if (HitStatStrikerAbility(&y[j], x, partners))
+                        return y[j].record.ability;
+                    weatherBall |= KnowsWeatherBall(&y[j]);
+                }
+            }
+            if (x->stage.condition != BISTG_SUPER_EFFECTIVE)
+                continue;
+            for (other = 0; other < 2; other++)
+            {
+                const BattleEntry *y = other ? r->opponent : r->player;
+                const u32 n = other ? r->opponent_count : r->player_count;
+                for (j = 0; j < n; j++)
+                {
+                    if (HitStatFieldAbility(y[j].record.ability, weatherBall))
+                        return y[j].record.ability;
+                }
+            }
+        }
+    }
+    return ABILITY_NONE;
+}
+
 // The whole battle's items: simulated only if every item is simulated (or has
 // no effect) and no Pokemon has an item ability; otherwise all are off, never
 // a part (RULE_IGNORE_ITEMS). Moves that use items (Knock Off, Thief, Trick,
@@ -2018,6 +2227,9 @@ static u8 CheckItems(const BattleRequest *r, u16 *why)
     // V22: rule B for each Rocky Helmet holder (ContactHitGate).
     if (held && ability == ABILITY_NONE)
         ability = ContactHitGate(r);
+    // V23: each Weakness Policy, Kee Berry and Maranga Berry holder (HitStatGate).
+    if (held && ability == ABILITY_NONE)
+        ability = HitStatGate(r);
     if (held && ability != ABILITY_NONE)
     {
         *why = ability;
