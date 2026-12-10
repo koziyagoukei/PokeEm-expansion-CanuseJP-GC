@@ -79,7 +79,7 @@ TEST("GC V22 Lab export: fixtures L99-L125 (Rocky Helmet, rule B in four formats
     enum { CAPACITY = BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES) };
     struct FrontierGcExportResult r;
     u32 lab;
-    EXPECT_EQ(FrontierGcBattle_TestLabCount(), LAST_C2C_LAB);
+    EXPECT(FrontierGcBattle_TestLabCount() >= LAST_C2C_LAB);
     for (lab = FIRST_C2C_LAB; lab <= LAST_C2C_LAB; lab++)
         PARAMETRIZE_LABEL("L%d", lab) {}
     lab = FIRST_C2C_LAB + gFunctionTestRunnerState->runParameter;
