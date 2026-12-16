@@ -1,0 +1,83 @@
+python3 tools/extract_bpej_battle_backgrounds.py --baserom baserom.gba --manifest build/generated/bpej_battle_backgrounds_manifest.json --stamp build/generated/bpej_battle_backgrounds_extracted.ok
+python3 tools/extract_bpej_contest.py --baserom baserom.gba --manifest tools/data/bpej_contest_manifest.json --stamp build/generated/bpej_contest_extracted.ok
+python3 tools/extract_bpej_intro.py --baserom baserom.gba --manifest tools/data/bpej_intro_manifest.json --stamp build/generated/bpej_intro_extracted.ok
+python3 tools/extract_bpej_pokenav.py --baserom baserom.gba --manifest tools/data/bpej_pokenav_manifest.json --stamp build/generated/bpej_pokenav_extracted.ok
+python3 tools/extract_bpej_berry.py --baserom baserom.gba --manifest tools/data/bpej_berry_manifest.json --stamp build/generated/bpej_berry_extracted.ok
+Extracted 9 BPEJ battle-background assets (0 custom overrides).
+Extracted 50 Pokenav assets (0 custom overrides).
+Extracted 85 contest/condition assets (0 custom overrides).
+Extracted 98 opening/title assets (0 custom overrides).
+Extracted 240 berry assets (0 custom overrides).
+python3 tools/pokedex_kanji.py generate --cpp "arm-none-eabi-cpp -iquote include -Wno-trigraphs -DMODERN=1 -DTESTING=0 -DEMERALD -std=gnu17 -P -x c -" --stamp build/generated/pokedex_text/selected.ok
+Pokedex text: {"style": "kanji", "selected": 1483, "kana_fallback": 88}
+python3 tools/kanji/kanji_gen.py update --stamp build/generated/kanji/kanji.ok
+kanji: ledger entries: 1514 (added this run: 0)
+kanji: kanji with glyphs in ROM: 1512
+kanji: test-only kanji (no glyph): 0
+kanji: glyph data: 97280 bytes, slot table: 3030 bytes
+kanji: capacity: 2214 codes, 700 unassigned
+python3 tools/extract_bpej_berry.py --baserom baserom.gba --manifest tools/data/bpej_berry_manifest.json --stamp build/generated/bpej_berry_extracted.ok
+python3 tools/extract_bpej_contest.py --baserom baserom.gba --manifest tools/data/bpej_contest_manifest.json --stamp build/generated/bpej_contest_extracted.ok
+python3 tools/extract_bpej_battle_backgrounds.py --baserom baserom.gba --manifest build/generated/bpej_battle_backgrounds_manifest.json --stamp build/generated/bpej_battle_backgrounds_extracted.ok
+python3 tools/extract_bpej_intro.py --baserom baserom.gba --manifest tools/data/bpej_intro_manifest.json --stamp build/generated/bpej_intro_extracted.ok
+python3 tools/extract_bpej_pokenav.py --baserom baserom.gba --manifest tools/data/bpej_pokenav_manifest.json --stamp build/generated/bpej_pokenav_extracted.ok
+Extracted 85 contest/condition assets (0 custom overrides).
+Extracted 9 BPEJ battle-background assets (0 custom overrides).
+Extracted 50 Pokenav assets (0 custom overrides).
+Extracted 240 berry assets (0 custom overrides).
+Extracted 98 opening/title assets (0 custom overrides).
+python3 tools/extract_bpej_pokedex.py --manifest build/generated/bpej_pokedex_manifest.json --stamp build/generated/bpej_pokedex_extracted.ok --check
+python3 tools/extract_bpej_berry.py --manifest tools/data/bpej_berry_manifest.json --stamp build/generated/bpej_berry_extracted.ok --check
+python3 tools/extract_bpej_contest.py --manifest tools/data/bpej_contest_manifest.json --stamp build/generated/bpej_contest_extracted.ok --check
+Frontier ordinary bag: 223 obtainable item types; catalog validated
+Validated 240 berry assets (0 custom overrides).
+Validated 85 contest/condition assets (0 custom overrides).
+python3 tools/extract_bpej_battle_backgrounds.py --manifest build/generated/bpej_battle_backgrounds_manifest.json --stamp build/generated/bpej_battle_backgrounds_extracted.ok --check
+python3 tools/extract_bpej_intro.py --manifest tools/data/bpej_intro_manifest.json --stamp build/generated/bpej_intro_extracted.ok --check
+python3 tools/extract_bpej_pokenav.py --manifest tools/data/bpej_pokenav_manifest.json --stamp build/generated/bpej_pokenav_extracted.ok --check
+Validated 9 outputs (0 custom overrides).
+Validated 50 Pokenav assets (0 custom overrides).
+Validated 98 opening/title assets (0 custom overrides).
+cd build/emerald-test && arm-none-eabi-ld -T ld_script_test.ld -o ../../pokeemerald-test.elf <objects> <test-objects> <lib>
+tools/gbafix/gbafix pokeemerald-test.elf -t"POKEMON EMER" -cBPEE -m01 -r0 -d0 --silent
+tools/patchelf/patchelf pokeemerald-test.elf gTestRunnerArgv "GC hit stat V23 export coverage\0"
+tools/patchelf/patchelf pokeemerald-test-headless.elf gTestRunnerHeadless '\x01' gTestRunnerSkipIsFail "\x00"
+tools/mgba-rom-test-hydra/mgba-rom-test-hydra tools/mgba/mgba-rom-test arm-none-eabi-objcopy pokeemerald-test-headless.elf
+[0] GC hit stat V23 export coverage: Battle Frontier sets in V22 and V23: [32mPASS[0m
+HS23SET set=91 item=502 species=76 ability=5 v22=1/0/0/0 v23=1/1/1/0 why=0 bytes=1037/1045
+COVER23 chunk=0 sets=120 v22=111/56/56/6 v23=111/57/57/6 holders=1 strikers=7/9/9 maxBytes=1101
+HS23SET set=128 item=579 species=103 ability=139 v22=1/0/0/0 v23=1/0/0/0 why=139 bytes=1021/1029
+HS23SET set=168 item=502 species=131 ability=93 v22=1/0/0/0 v23=1/1/1/0 why=0 bytes=1045/1053
+HS23SET set=170 item=502 species=131 ability=75 v22=1/0/0/0 v23=1/1/1/0 why=0 bytes=1029/1037
+COVER23 chunk=1 sets=120 v22=107/68/68/7 v23=107/70/70/7 holders=3 strikers=11/16/16 maxBytes=1101
+COVER23 chunk=2 sets=120 v22=112/75/75/14 v23=112/75/75/14 holders=0 strikers=2/2/2 maxBytes=1109
+COVER23 chunk=3 sets=120 v22=120/77/77/15 v23=120/77/77/15 holders=0 strikers=9/10/10 maxBytes=1077
+COVER23 chunk=4 sets=120 v22=119/75/75/12 v23=119/75/75/12 holders=0 strikers=5/7/7 maxBytes=1101
+HS23SET set=666 item=502 species=464 ability=116 v22=1/0/0/0 v23=1/1/1/0 why=0 bytes=1037/1045
+COVER23 chunk=5 sets=120 v22=119/79/79/12 v23=119/80/80/12 holders=1 strikers=5/5/5 maxBytes=1085
+COVER23 chunk=6 sets=120 v22=120/88/88/10 v23=120/88/88/10 holders=0 strikers=0/3/3 maxBytes=1085
+COVER23 chunk=7 sets=120 v22=119/72/72/12 v23=119/72/72/12 holders=0 strikers=3/6/6 maxBytes=1093
+HS23SET set=998 item=502 species=681 ability=176 v22=1/0/0/0 v23=1/1/1/0 why=0 bytes=1029/1037
+COVER23 chunk=8 sets=120 v22=120/63/63/7 v23=120/64/64/7 holders=1 strikers=19/16/16 maxBytes=1093
+COVER23 chunk=9 sets=120 v22=120/80/80/5 v23=120/80/80/5 holders=0 strikers=0/0/0 maxBytes=1077
+COVER23 chunk=10 sets=120 v22=117/64/64/2 v23=117/64/64/2 holders=0 strikers=9/11/11 maxBytes=1093
+COVER23 chunk=11 sets=120 v22=120/61/61/5 v23=120/61/61/5 holders=0 strikers=11/9/9 maxBytes=1085
+COVER23 chunk=12 sets=120 v22=120/76/76/9 v23=120/76/76/9 holders=0 strikers=0/1/1 maxBytes=1101
+HS23SET set=1616 item=502 species=1324 ability=133 v22=1/0/0/0 v23=1/1/1/0 why=0 bytes=1045/1053
+COVER23 chunk=13 sets=120 v22=113/66/66/5 v23=113/67/67/5 holders=1 strikers=0/0/0 maxBytes=1109
+COVER23 chunk=14 sets=120 v22=120/69/69/5 v23=120/69/69/5 holders=0 strikers=3/3/3 maxBytes=1101
+HS23SET set=1914 item=502 species=791 ability=230 v22=1/0/0/0 v23=1/1/1/0 why=0 bytes=1061/1069
+COVER23 chunk=15 sets=120 v22=120/65/65/7 v23=120/66/66/7 holders=1 strikers=7/4/4 maxBytes=1077
+COVER23 chunk=16 sets=120 v22=119/54/54/0 v23=119/54/54/0 holders=0 strikers=12/12/12 maxBytes=1069
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+test/battle/move_effect_secondary/secret_power.c:7: ASSUME failed
+
+- Tests [32mPASSED[0m:          1
+- Tests [34mTOTAL[0m:           1
+
