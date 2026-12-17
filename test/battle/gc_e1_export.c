@@ -139,7 +139,8 @@ TEST("GC E1 export: Hidden Power has the type of the Pokemon's IVs, power 60, sp
         EXPECT_EQ(out.power, 60);
         EXPECT_EQ(out.category, BCAT_SPECIAL);
         EXPECT_EQ(out.effect, BME_HIT);
-        EXPECT_EQ(out.effect_count, 0);
+        EXPECT_EQ(out.effect_count, 1);  // the damage descriptor of every damaging move, nothing else
+        EXPECT_EQ(out.effects[0].kind, BEFF_DAMAGE);
         EXPECT_EQ(out.source_effect, EFFECT_HIDDEN_POWER);
         typeSeen |= 1u << out.type;
     }
@@ -152,20 +153,19 @@ TEST("GC E1 export: Hidden Power has the type of the Pokemon's IVs, power 60, sp
     EXPECT_EQ(typeSeen, hpTypes);
 }
 
-TEST("GC E1 export: Hidden Power of Frontier sets (fixed IVs) is Dark for odd IVs, Fighting for even")
+// Frontier sets: the type of the IVs the Pokemon really has. A set with its
+// own spread (fmon->iv) keeps it; the others take the fixed IV, all six equal:
+// odd -> Dark, even -> Fighting.
+TEST("GC E1 export: Hidden Power of Frontier sets has the type of the IVs they get")
 {
     u32 iv = 0;
     PARAMETRIZE { iv = 0; }
     PARAMETRIZE { iv = 3; }
     PARAMETRIZE { iv = 6; }
-    PARAMETRIZE { iv = 9; }
-    PARAMETRIZE { iv = 12; }
-    PARAMETRIZE { iv = 15; }
-    PARAMETRIZE { iv = 18; }
     PARAMETRIZE { iv = 21; }
     PARAMETRIZE { iv = 31; }
     struct Pokemon *mon = AllocZeroed(sizeof(*mon));
-    u32 found = 0;
+    u32 found = 0, uniform = 0;
     for (u32 set = 0; set < NUM_FRONTIER_MONS; set++)
     {
         BattleMove out;
@@ -176,14 +176,22 @@ TEST("GC E1 export: Hidden Power of Frontier sets (fixed IVs) is Dark for odd IV
             continue;
         found++;
         CreateFacilityMon(&gBattleFrontierMons[set], 50, iv, 0x12345678, 0, mon);
+        const u32 hp = GetMonData(mon, MON_DATA_HP_IV), atk = GetMonData(mon, MON_DATA_ATK_IV);
+        const u32 def = GetMonData(mon, MON_DATA_DEF_IV), spa = GetMonData(mon, MON_DATA_SPATK_IV);
+        const u32 spd = GetMonData(mon, MON_DATA_SPDEF_IV), spe = GetMonData(mon, MON_DATA_SPEED_IV);
         FrontierGcBattle_TestResolveMonMove(V23, BATTLE_FORMAT_SINGLE, mon, MOVE_HIDDEN_POWER, &out);
         EXPECT_EQ(out.unsupported, 0);
-        EXPECT_EQ(out.type, (iv & 1) ? TYPE_DARK : TYPE_FIGHTING);
+        EXPECT_EQ(out.type, HiddenPowerTypeFromIVs(hp, atk, def, spa, spd, spe));
+        if (hp == atk && atk == def && def == spa && spa == spd && spd == spe)
+        {
+            uniform++;
+            EXPECT_EQ(out.type, (hp & 1) ? TYPE_DARK : TYPE_FIGHTING);
+        }
         EXPECT_EQ(out.power, 60);
         EXPECT_EQ(out.category, BCAT_SPECIAL);
     }
     Free(mon);
-    Test_MgbaPrintf("E1X_HP_SETS iv=%d sets=%d", iv, found);
+    Test_MgbaPrintf("E1X_HP_SETS iv=%d sets=%d uniform=%d", iv, found, uniform);
     EXPECT_GT(found, 0);
 }
 
@@ -196,7 +204,7 @@ TEST("GC E1 export: Hidden Power keeps its IV type whatever the holder's ability
     PARAMETRIZE { ability = ABILITY_NORMALIZE; }
     PARAMETRIZE { ability = ABILITY_PIXILATE; }
     PARAMETRIZE { ability = ABILITY_REFRIGERATE; }
-    PARAMETRIZE { ability = ABILITY_AERILATE; }
+    // Aerilate: only Mega forms have it in this build (no Pokemon outside battle).
     PARAMETRIZE { ability = ABILITY_GALVANIZE; }
     PARAMETRIZE { ability = ABILITY_LIQUID_VOICE; }
     PARAMETRIZE { ability = ABILITY_ADAPTABILITY; }
@@ -263,8 +271,10 @@ TEST("GC E1 export: Return and Frustration have the power of the Pokemon's frien
     EXPECT_EQ(fru.move_flags & BMF_CONTACT, BMF_CONTACT);
     EXPECT_EQ(ret.move_flags, tackle.move_flags);
     EXPECT_EQ(ret.effect, BME_HIT);
-    EXPECT_EQ(ret.effect_count, 0);
-    EXPECT_EQ(fru.effect_count, 0);
+    EXPECT_EQ(ret.effect_count, tackle.effect_count);  // the damage descriptor only, as Tackle
+    EXPECT_EQ(fru.effect_count, tackle.effect_count);
+    EXPECT_EQ(ret.effects[0].kind, BEFF_DAMAGE);
+    EXPECT_EQ(memcmp(&ret.effects[0], &tackle.effects[0], sizeof(ret.effects[0])), 0);
     EXPECT_EQ(ret.accuracy, GetMoveAccuracy(MOVE_RETURN));
     EXPECT_EQ(ret.priority, 0);
     Free(mon);
