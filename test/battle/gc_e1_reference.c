@@ -195,7 +195,7 @@ SINGLE_BATTLE_TEST("GC E1 reference: Return and Frustration hit as Normal moves 
 
 // The ends: Return at 255 = Frustration at 0 (power 102); Return at 0 and 2,
 // Frustration at 255 all have power 0 -> 1 (B_RETURN_FRUSTRATION_DMG >= GEN_3),
-// the same as Return at 3 (power 1).
+// the same as Return at 3 (power 1). The hits stay below the target's 999 HP.
 SINGLE_BATTLE_TEST("GC E1 reference: Return and Frustration at the friendship ends", s16 damage)
 {
     u32 move = MOVE_RETURN, friendship = 0;
@@ -207,7 +207,7 @@ SINGLE_BATTLE_TEST("GC E1 reference: Return and Frustration at the friendship en
     PARAMETRIZE { move = MOVE_RETURN;      friendship = 3; }
     GIVEN {
         ASSUME(GetConfig(B_RETURN_FRUSTRATION_DMG) >= GEN_3);
-        PLAYER(SPECIES_WOBBUFFET) { Friendship(friendship); Level(100); Attack(400); Speed(100); Moves(move); }
+        PLAYER(SPECIES_WOBBUFFET) { Friendship(friendship); Level(100); Attack(30); Speed(100); Moves(move); }
         OPPONENT(SPECIES_WOBBUFFET) { Level(5); Defense(5); MaxHP(999); HP(999); Speed(1); Moves(MOVE_CELEBRATE); }
     } WHEN {
         TURN { MOVE(player, move, ROLL, criticalHit: FALSE); }
@@ -221,6 +221,7 @@ SINGLE_BATTLE_TEST("GC E1 reference: Return and Frustration at the friendship en
         EXPECT_EQ(results[2].damage, results[4].damage);
         EXPECT_EQ(results[2].damage, results[5].damage);
         EXPECT_GT(results[0].damage, results[2].damage);
+        EXPECT_LT(results[0].damage, 999);  // not capped by the target's HP
     }
 }
 
