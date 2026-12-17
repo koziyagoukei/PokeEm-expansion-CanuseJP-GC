@@ -9,6 +9,7 @@
 // closed and the result was validated. Nothing else is changed.
 #include "global.h"
 #include "battle.h"
+#include "battle_frontier.h"
 #include "battle_main.h"
 #include "battle_setup.h"
 #include "battle_stat_change.h"
@@ -26,6 +27,7 @@
 #include "sound.h"
 #include "string_util.h"
 #include "constants/battle.h"
+#include "constants/battle_frontier.h"
 #include "constants/battle_set_effect.h"
 #include "constants/characters.h"
 #include "constants/hold_effects.h"
@@ -64,6 +66,7 @@ struct FrontierGcBattle
     u8 itemState;      // V17 ITEMS_*: simulated, or why every item is off
     u16 itemReason;    // the item (ITEMS_OFF_ITEM) or ability (ITEMS_OFF_ABILITY) that normalised them
     u8 gimmickState;   // V18 FGC_GIMMICK_ITEMS_*: the audited Z-Crystals and Mega Stones (AcceptGimmickItems)
+    u8 labGeneration;  // M4-B1d-0d debug lab: the exporter generation (0: FGC_EXPORT_GENERATION)
 #if TESTING
     struct Pokemon *testMons;  // FrontierGcBattle_TestExport: the battle's Pokemon
     bool8 testStrictAll, testAllowGimmicks, testAllowCriticalHits;
@@ -633,14 +636,22 @@ static EWRAM_DATA bool8 sTestLegacyExport = FALSE;
 // core already runs in place of what it does not: no new record, no GC change.
 #if TESTING
 static EWRAM_DATA u8 sTestExportGeneration = 0;  // 0: FGC_EXPORT_GENERATION
-#define EXPORT_GENERATION() (sTestExportGeneration ? sTestExportGeneration : FGC_EXPORT_GENERATION)
-#else
-#define EXPORT_GENERATION() FGC_EXPORT_GENERATION
 #endif
+
+// Battles use FGC_EXPORT_GENERATION. Only an E1 debug Lab (M4-B1d-0d, sLabE1)
+// may name another one, so that the GBA -> GC path can show generation 1.
+static u8 ExportGeneration(void)
+{
+#if TESTING
+    if (sTestExportGeneration)
+        return sTestExportGeneration;
+#endif
+    return sBattle->labGeneration ? sBattle->labGeneration : FGC_EXPORT_GENERATION;
+}
 
 static bool8 E1Enabled(void)
 {
-    return EXPORT_GENERATION() >= FGC_EXPORT_GENERATION_E1 && sBattle->roster >= FGC_E1_MIN_VERSION;
+    return ExportGeneration() >= FGC_EXPORT_GENERATION_E1 && sBattle->roster >= FGC_E1_MIN_VERSION;
 }
 
 // The Pokemon whose moves ResolveMove is resolving (FillEntry); NULL elsewhere.
@@ -2401,6 +2412,7 @@ static const BattleModifier sLabAbilities[] = {
     {SPECIES_##species, num, level, hp, status, {__VA_ARGS__}, 0, ITEM_##item}
 #define LMIP(item, species, num, level, hp, status, pp, ...) \
     {SPECIES_##species, num, level, hp, status, {__VA_ARGS__}, 0, ITEM_##item, pp}
+#define E1_LAB_VERSION BATTLE_APP_VERSION_HIT_STAT_ITEMS
 static const struct LabFixture sLabFixtures[] = {
     [1] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Sturdy: survives at 1 HP from full, then faints
         {LM(BLASTOISE, 0, 50, 100, 0, MOVE_WATER_GUN)},
@@ -3328,17 +3340,363 @@ static const struct LabFixture sLabFixtures[] = {
          LMI(KEE_BERRY, SNORLAX, 0, 50, 100, 0, MOVE_SWORDS_DANCE),
          LMI(WEAKNESS_POLICY, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)}},
         BATTLE_APP_VERSION_HIT_STAT_ITEMS, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    // M4-B1d-0d: E1 (Hidden Power, Return, Frustration, Beast Boost, the
+    // critical-hit abilities) on the GBA -> GC path. IVs, friendship, stats,
+    // Frontier sets and the exporter generation come from sLabE1 (below).
+    // Hidden Power: the IVs' type, 60, special.
+    [194] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Fire, neutral on Snorlax
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [195] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Fighting, x2 on Snorlax
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [196] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Fire from a Fire type: STAB
+        {LMI(NONE, CHARMANDER, 0, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [197] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Fire on Squirtle: resisted
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SQUIRTLE, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [198] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Ghost on Snorlax: no effect
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [199] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // every IV 3 (a Frontier fixed IV): Dark
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [200] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Normalize (unsupported): the strict GC refuses
+        {LMI(NONE, DELCATTY, 1, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [201] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // the same, not strict: Normalize not run, Fire stays
+        {LMI(NONE, DELCATTY, 1, 50, 100, 0, MOVE_HIDDEN_POWER)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    // Return / Frustration: power from friendship, Normal, physical, contact.
+    [202] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Return, 255: 102
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_RETURN)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [203] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Return, 0: 1
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_RETURN)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [204] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Frustration, 0: 102
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_FRUSTRATION)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [205] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Frustration, 255: 1
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_FRUSTRATION)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [206] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Return, 127: 50 (1270 / 25, rounded down)
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_RETURN)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [207] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Frustration, 55: 80
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_FRUSTRATION)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [208] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Return, 2: 20 / 25 = 0, at least 1
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_RETURN)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [209] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Return makes contact: Rough Skin, 1/8 of the user's HP
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_RETURN)},
+        {LMI(NONE, CARVANHA, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    // Beast Boost: the highest raw stat (Atk, Def, SpA, SpD on a tie, Speed only
+    // if higher), one stage per Pokemon knocked out, not once the battle is won.
+    [210] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // all equal: Attack
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [211] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // Defense = Sp. Atk: Defense
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [212] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // Sp. Atk = Sp. Def: Sp. Atk
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [213] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // Attack = Speed: Attack
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [214] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // Speed one higher: Speed
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [215] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // Sp. Def highest: Sp. Def
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [216] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // Swords Dance first: the raw Sp. Atk still goes up
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH, MOVE_SWORDS_DANCE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [217] = {BATTLE_FORMAT_SINGLE, 3, TRUE, {  // +5, a knockout: +6; at +6 nothing; the last knockout: nothing
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH, MOVE_SWORDS_DANCE, MOVE_MEDITATE),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [218] = {BATTLE_FORMAT_DOUBLE, 3, TRUE, {  // Dazzling Gleam knocks out both foes: +2
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_DAZZLING_GLEAM, MOVE_SWORDS_DANCE, MOVE_MEDITATE),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN), LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)}}, E1_LAB_VERSION, 0},
+    [219] = {BATTLE_FORMAT_DOUBLE, 3, TRUE, {  // +5, then both foes: +6
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_DAZZLING_GLEAM, MOVE_SWORDS_DANCE, MOVE_MEDITATE),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN), LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)}}, E1_LAB_VERSION, 0},
+    [220] = {BATTLE_FORMAT_DOUBLE, 3, TRUE, {  // Earthquake: two foes and the partner: +3
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_EARTHQUAKE),
+         LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN), LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)}}, E1_LAB_VERSION, 0},
+    // The Beast Boost gate: stays UNSUPPORTED (strict: refused as before).
+    [221] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // Skill Swap in the foe's reserve: refused
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE, MOVE_SKILL_SWAP)}},
+        E1_LAB_VERSION, 0},
+    [222] = {BATTLE_FORMAT_SINGLE, 2, FALSE, {  // the same, not strict: no stage
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE, MOVE_SKILL_SWAP)}},
+        E1_LAB_VERSION, 0},
+    [223] = {BATTLE_FORMAT_SINGLE, 2, FALSE, {  // the holder knows Power Trick
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH, MOVE_POWER_TRICK), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [224] = {BATTLE_FORMAT_SINGLE, 2, FALSE, {  // the foe's Trace
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, RALTS, 1, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [225] = {BATTLE_FORMAT_SINGLE, 2, FALSE, {  // Neutralizing Gas in the foe's reserve
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_TACKLE), LMI(NONE, KOFFING, 1, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [226] = {BATTLE_FORMAT_DOUBLE, 3, FALSE, {  // the partner knows Skill Swap
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_DAZZLING_GLEAM),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN, MOVE_SKILL_SWAP), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)},
+        {LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN), LMI(NONE, SNORLAX, 0, 50, 0, 0, MOVE_HARDEN),
+         LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_HARDEN)}}, E1_LAB_VERSION, 0},
+    [227] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // the foe's Trace, strict: refused
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, RALTS, 1, 50, 0, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    // The critical-hit abilities: NONE under RULE_NO_CRITICAL_HITS (every GC battle has it).
+    [228] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Sniper
+        {LMI(NONE, HORSEA, 1, 50, 100, 0, MOVE_SCRATCH)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [229] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Super Luck
+        {LMI(NONE, ABSOL, 1, 50, 100, 0, MOVE_SCRATCH)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [230] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // the foe's Battle Armor
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SCRATCH)},
+        {LMI(NONE, KABUTO, 1, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [231] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // the foe's Shell Armor
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_SCRATCH)},
+        {LMI(NONE, SHELLDER, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [232] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // Frost Breath (always a critical hit) stays unsupported: refused
+        {LMI(NONE, HORSEA, 1, 50, 100, 0, MOVE_SCRATCH, MOVE_FROST_BREATH)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [233] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // the same, not strict: Frost Breath cannot be chosen
+        {LMI(NONE, HORSEA, 1, 50, 100, 0, MOVE_SCRATCH, MOVE_FROST_BREATH)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    // Request version and exporter generation: the same Pokemon four ways.
+    [234] = {BATTLE_FORMAT_SINGLE, 2, FALSE, {  // V22: E1 off
+        {LMI(NONE, ABSOL, 1, 50, 100, 0, MOVE_HIDDEN_POWER, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [235] = {BATTLE_FORMAT_SINGLE, 2, FALSE, {  // V23, generation 1: E1 off (the B1c-3 output)
+        {LMI(NONE, ABSOL, 1, 50, 100, 0, MOVE_HIDDEN_POWER, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}},
+        E1_LAB_VERSION, 0},
+    [236] = {BATTLE_FORMAT_SINGLE, 2, FALSE, {  // V23, generation 2: E1 on
+        {LMI(NONE, ABSOL, 1, 50, 100, 0, MOVE_HIDDEN_POWER, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}},
+        E1_LAB_VERSION, 0},
+    [237] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // V22 strict: refused
+        {LMI(NONE, ABSOL, 1, 50, 100, 0, MOVE_HIDDEN_POWER, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, NIHILEGO, 0, 50, 100, 0, MOVE_SCRATCH), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}},
+        BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [238] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // Veevee Volley and Pika Papow stay unsupported
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_VEEVEE_VOLLEY, MOVE_PIKA_PAPOW, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    // Battle Frontier sets (CreateFacilityMon, level 50, fixed IV 31) against
+    // the coverage count's foe; strict abilities, moves and items.
+    [239] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // set 0, Venusaur: Hidden Power (its IVs)
+        {LMI(NONE, VENUSAUR, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [240] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // set 880, Klinklang: Return, 255
+        {LMI(NONE, KLINKLANG, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [241] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // set 880 in the Battle Factory: Frustration, 0
+        {LMI(NONE, KLINKLANG, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [242] = {BATTLE_FORMAT_SINGLE, 2, TRUE, {  // set 1174, Buzzwole: Beast Boost
+        {LMI(NONE, BUZZWOLE, 0, 50, 100, 0), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE), LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}},
+        E1_LAB_VERSION, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [243] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // set 1208, Inteleon: Sniper
+        {LMI(NONE, INTELEON, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [244] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // set 1132, Type: Null: Battle Armor and Return
+        {LMI(NONE, TYPE_NULL, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0, BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [245] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // set 159, Pinsir: built since E1 (Frustration), not strict
+        {LMI(NONE, PINSIR, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [246] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // set 605, Ambipom: built since E1 (Return), not strict
+        {LMI(NONE, AMBIPOM, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [247] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // set 159, strict: refused (its other moves)
+        {LMI(NONE, PINSIR, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, E1_LAB_VERSION, 0},
+    [248] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // set 159 in V22: no move it can use, refused on the GBA
+        {LMI(NONE, PINSIR, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    [249] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // set 605 in V22: the same
+        {LMI(NONE, AMBIPOM, 0, 50, 100, 0)},
+        {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
 };
 #undef LM
 #undef LMC
 #undef LMI
 #undef LMIP
+#undef E1_LAB_VERSION
 #define LAB_FIXTURE_COUNT (ARRAY_COUNT(sLabFixtures) - 1)
 #define LAB_BATTLE_ID(fixture) (0x4C414200u | (fixture))  // "LAB" + fixture: the GC's seed
+
+// M4-B1d-0d: what the E1 Labs (L194 on) need and a LabMon cannot say. The
+// table is read only for those Labs; L01-L193 are built as before.
+#define LAB_E1_FIRST 194
+#define LAB_E1_OT_ID 0x12345678  // the coverage count's Frontier sets use it too
+struct LabE1Mon
+{
+    bool8 hasIvs, hasFriendship, isSet, factory;
+    u8 ivs[NUM_STATS];   // HP, Atk, Def, SpA, SpD, Spe
+    u8 friendship;
+    u16 maxHp, atk, def, spa, spd, spe;  // 0: as calculated
+    u16 set;             // isSet: gBattleFrontierMons[set] by CreateFacilityMon, the facility's own generator
+};
+struct LabE1
+{
+    u8 generation;       // 0: FGC_EXPORT_GENERATION
+    struct LabE1Mon mons[2][3];
+};
+#define ST(h, a, d, sa, sd, s) .maxHp = h, .atk = a, .def = d, .spa = sa, .spd = sd, .spe = s
+#define IV(h, a, d, sa, sd, s) .hasIvs = TRUE, .ivs = {h, a, d, sa, sd, s}
+#define FR(f) .hasFriendship = TRUE, .friendship = f
+#define SET(n) .isSet = TRUE, .set = n
+#define IV_FIRE IV(30, 31, 30, 30, 31, 30)
+#define PLAYER_STATS ST(200, 100, 100, 100, 100, 100)
+#define FOE_STATS ST(120, 60, 100, 100, 100, 1)
+#define LOW_FOE ST(100, 60, 100, 100, 100, 1)    // Beast Boost Labs: knocked out at 1 HP
+#define LAST_FOE ST(60, 60, 100, 100, 100, 1)    // Beast Boost Labs: the foe's reserve
+#define PARTNER ST(200, 100, 100, 100, 100, 1)
+#define BEAST(a, d, sa, sd, s) {{{ST(200, a, d, sa, sd, s)}, {PARTNER}}, {{LOW_FOE}, {LAST_FOE}}}
+static const struct LabE1 sLabE1[] = {
+    [194 - LAB_E1_FIRST] = {0, {{{IV_FIRE, PLAYER_STATS}}, {{FOE_STATS}}}},
+    [195 - LAB_E1_FIRST] = {0, {{{IV(30, 30, 30, 30, 30, 30), PLAYER_STATS}}, {{FOE_STATS}}}},
+    [196 - LAB_E1_FIRST] = {0, {{{IV_FIRE, PLAYER_STATS}}, {{FOE_STATS}}}},
+    [197 - LAB_E1_FIRST] = {0, {{{IV_FIRE, PLAYER_STATS}}, {{FOE_STATS}}}},
+    [198 - LAB_E1_FIRST] = {0, {{{IV(30, 31, 30, 31, 30, 31), ST(60, 100, 50, 100, 100, 100)}},
+                                {{ST(120, 100, 100, 100, 100, 1)}}}},
+    [199 - LAB_E1_FIRST] = {0, {{{IV(3, 3, 3, 3, 3, 3), PLAYER_STATS}}, {{FOE_STATS}}}},
+    [200 - LAB_E1_FIRST] = {0, {{{IV_FIRE, PLAYER_STATS}}, {{FOE_STATS}}}},
+    [201 - LAB_E1_FIRST] = {0, {{{IV_FIRE, PLAYER_STATS}}, {{FOE_STATS}}}},
+    [202 - LAB_E1_FIRST] = {0, {{{FR(255), PLAYER_STATS}}, {{FOE_STATS}}}},
+    [203 - LAB_E1_FIRST] = {0, {{{FR(0), PLAYER_STATS}}, {{ST(20, 60, 100, 100, 100, 1)}}}},
+    [204 - LAB_E1_FIRST] = {0, {{{FR(0), PLAYER_STATS}}, {{FOE_STATS}}}},
+    [205 - LAB_E1_FIRST] = {0, {{{FR(255), PLAYER_STATS}}, {{ST(20, 60, 100, 100, 100, 1)}}}},
+    [206 - LAB_E1_FIRST] = {0, {{{FR(127), PLAYER_STATS}}, {{FOE_STATS}}}},
+    [207 - LAB_E1_FIRST] = {0, {{{FR(55), PLAYER_STATS}}, {{FOE_STATS}}}},
+    [208 - LAB_E1_FIRST] = {0, {{{FR(2), PLAYER_STATS}}, {{ST(20, 60, 100, 100, 100, 1)}}}},
+    [209 - LAB_E1_FIRST] = {0, {{{FR(255), PLAYER_STATS}}, {{ST(160, 60, 100, 100, 100, 1)}}}},
+    [210 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 100, 100)},
+    [211 - LAB_E1_FIRST] = {0, BEAST(100, 120, 120, 100, 100)},
+    [212 - LAB_E1_FIRST] = {0, BEAST(100, 100, 120, 120, 100)},
+    [213 - LAB_E1_FIRST] = {0, BEAST(120, 100, 100, 100, 120)},
+    [214 - LAB_E1_FIRST] = {0, BEAST(120, 100, 100, 100, 121)},
+    [215 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 130, 100)},
+    [216 - LAB_E1_FIRST] = {0, BEAST(100, 80, 120, 80, 80)},
+    [217 - LAB_E1_FIRST] = {0, {{{ST(200, 150, 80, 80, 80, 100)}, {PARTNER}, {PARTNER}}, {{LOW_FOE}, {LOW_FOE}, {LAST_FOE}}}},
+    [218 - LAB_E1_FIRST] = {0, {{{ST(200, 200, 50, 150, 50, 100)}, {PARTNER}, {PARTNER}}, {{LOW_FOE}, {LOW_FOE}, {LAST_FOE}}}},
+    [219 - LAB_E1_FIRST] = {0, {{{ST(200, 200, 50, 150, 50, 100)}, {PARTNER}, {PARTNER}}, {{LOW_FOE}, {LOW_FOE}, {LAST_FOE}}}},
+    [220 - LAB_E1_FIRST] = {0, {{{ST(200, 200, 50, 150, 50, 100)}, {PARTNER}, {PARTNER}}, {{LOW_FOE}, {LOW_FOE}, {LAST_FOE}}}},
+    [221 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 100, 100)},
+    [222 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 100, 100)},
+    [223 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 100, 100)},
+    [224 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 100, 100)},
+    [225 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 100, 100)},
+    [226 - LAB_E1_FIRST] = {0, {{{ST(200, 200, 50, 150, 50, 100)}, {PARTNER}, {PARTNER}}, {{LOW_FOE}, {LOW_FOE}, {LAST_FOE}}}},
+    [227 - LAB_E1_FIRST] = {0, BEAST(100, 100, 100, 100, 100)},
+    [228 - LAB_E1_FIRST] = {0, {{{PLAYER_STATS}}, {{FOE_STATS}}}},
+    [229 - LAB_E1_FIRST] = {0, {{{PLAYER_STATS}}, {{FOE_STATS}}}},
+    [230 - LAB_E1_FIRST] = {0, {{{PLAYER_STATS}}, {{FOE_STATS}}}},
+    [231 - LAB_E1_FIRST] = {0, {{{PLAYER_STATS}}, {{FOE_STATS}}}},
+    [232 - LAB_E1_FIRST] = {0, {{{PLAYER_STATS}}, {{FOE_STATS}}}},
+    [233 - LAB_E1_FIRST] = {0, {{{PLAYER_STATS}}, {{FOE_STATS}}}},
+#define GENERATIONS {{{IV_FIRE, PLAYER_STATS}, {PARTNER}}, {{ST(150, 200, 100, 100, 100, 1)}, {ST(100, 60, 100, 100, 100, 1)}}}
+    [234 - LAB_E1_FIRST] = {0, GENERATIONS},
+    [235 - LAB_E1_FIRST] = {FGC_EXPORT_GENERATION_BASE, GENERATIONS},
+    [236 - LAB_E1_FIRST] = {FGC_EXPORT_GENERATION_E1, GENERATIONS},
+    [237 - LAB_E1_FIRST] = {0, GENERATIONS},
+#undef GENERATIONS
+    [238 - LAB_E1_FIRST] = {0, {{{FR(255), PLAYER_STATS}}, {{FOE_STATS}}}},
+    [239 - LAB_E1_FIRST] = {0, {{{SET(0)}}}},
+    [240 - LAB_E1_FIRST] = {0, {{{SET(880)}}}},
+    [241 - LAB_E1_FIRST] = {0, {{{SET(880), .factory = TRUE}}}},
+    [242 - LAB_E1_FIRST] = {0, {{{SET(1174)}}}},
+    [243 - LAB_E1_FIRST] = {0, {{{SET(1208)}}}},
+    [244 - LAB_E1_FIRST] = {0, {{{SET(1132)}}}},
+    [245 - LAB_E1_FIRST] = {0, {{{SET(159)}}}},
+    [246 - LAB_E1_FIRST] = {0, {{{SET(605)}}}},
+    [247 - LAB_E1_FIRST] = {0, {{{SET(159)}}}},
+    [248 - LAB_E1_FIRST] = {0, {{{SET(159)}}}},
+    [249 - LAB_E1_FIRST] = {0, {{{SET(605)}}}},
+};
+#undef ST
+#undef IV
+#undef FR
+#undef SET
+#undef IV_FIRE
+#undef PLAYER_STATS
+#undef FOE_STATS
+#undef LOW_FOE
+#undef LAST_FOE
+#undef PARTNER
+#undef BEAST
+STATIC_ASSERT(LAB_E1_FIRST + ARRAY_COUNT(sLabE1) - 1 == LAB_FIXTURE_COUNT, LabE1CoversTheE1Labs);
+STATIC_ASSERT(LAB_FIXTURE_COUNT <= 0xFF, LabBattleIdHoldsTheLab);
+
+static const struct LabE1 *LabE1Of(u8 lab)
+{
+    return lab >= LAB_E1_FIRST && lab - LAB_E1_FIRST < ARRAY_COUNT(sLabE1) ? &sLabE1[lab - LAB_E1_FIRST] : NULL;
+}
+
+// A Frontier set, generated as the facility does (seeded: the same Pokemon each time).
+static void CreateLabSetMon(struct Pokemon *mon, const struct LabE1Mon *x, u8 level, u32 index)
+{
+    rng_value_t saved = gRngValue;
+    SeedRng(LAB_BATTLE_ID(sBattle->lab) + (index << 16));
+    CreateFacilityMon(&gBattleFrontierMons[x->set], level, MAX_PER_STAT_IVS, LAB_E1_OT_ID,
+                      x->factory ? FLAG_FRONTIER_MON_FACTORY : 0, mon);
+    gRngValue = saved;
+}
+
+// IVs (and the stats they give), then the stats the Lab names, then friendship.
+static void ApplyLabE1(struct Pokemon *mon, const struct LabE1Mon *x)
+{
+    static const u8 order[NUM_STATS] = {0, 1, 2, 5, 3, 4};  // MON_DATA_*_IV: HP, Atk, Def, Speed, SpA, SpD
+    u32 k, v;
+    if (x->hasIvs)
+    {
+        for (k = 0; k < NUM_STATS; k++)
+        {
+            v = x->ivs[order[k]];
+            SetMonData(mon, MON_DATA_HP_IV + k, &v);
+        }
+        CalculateMonStats(mon);
+    }
+#define LAB_STAT(field, data) if (x->field) { v = x->field; SetMonData(mon, data, &v); }
+    LAB_STAT(maxHp, MON_DATA_MAX_HP)
+    LAB_STAT(atk, MON_DATA_ATK)
+    LAB_STAT(def, MON_DATA_DEF)
+    LAB_STAT(spa, MON_DATA_SPATK)
+    LAB_STAT(spd, MON_DATA_SPDEF)
+    LAB_STAT(spe, MON_DATA_SPEED)
+#undef LAB_STAT
+    if (x->hasFriendship)
+    {
+        v = x->friendship;
+        SetMonData(mon, MON_DATA_FRIENDSHIP, &v);
+    }
+}
 
 static bool8 BuildLabEntries(BattleRequest *request, const u8 **reason)
 {
     const struct LabFixture *fixture = &sLabFixtures[sBattle->lab];
+    const struct LabE1 *e1Lab = LabE1Of(sBattle->lab);
     u32 side, i, m;
     GcExtension_SetExtraMons(sBattle->opponent, 2 * sBattle->count);
     for (side = 0; side < 2; side++)
@@ -3347,14 +3705,21 @@ static bool8 BuildLabEntries(BattleRequest *request, const u8 **reason)
         for (i = 0; i < sBattle->count; i++)
         {
             const struct LabMon *spec = &fixture->mons[side][i];
+            const struct LabE1Mon *e1 = e1Lab ? &e1Lab->mons[side][i] : NULL;
             const u32 index = side * sBattle->count + i;
             struct Pokemon *mon = &sBattle->opponent[index];
             u8 abilityNum = spec->abilityNum;
             u32 status = spec->status;
             u16 hp;
-            CreateMonWithIVs(mon, spec->species, spec->level, 0x4C410000 + index, OTID_STRUCT_PLAYER_ID, 15);
-            SetMonData(mon, MON_DATA_ABILITY_NUM, &abilityNum);
-            for (m = 0; m < MAX_MON_MOVES; m++)
+            if (e1 != NULL && e1->isSet)
+                CreateLabSetMon(mon, e1, spec->level, index);  // its own moves, ability and item
+            else
+                CreateMonWithIVs(mon, spec->species, spec->level, 0x4C410000 + index, OTID_STRUCT_PLAYER_ID, 15);
+            if (e1 != NULL)
+                ApplyLabE1(mon, e1);
+            if (e1 == NULL || !e1->isSet)
+                SetMonData(mon, MON_DATA_ABILITY_NUM, &abilityNum);
+            for (m = 0; m < MAX_MON_MOVES && (e1 == NULL || !e1->isSet); m++)
             {
                 SetMonMoveSlot(mon, spec->moves[m], m);
                 if (spec->moves[m] == MOVE_NONE)
@@ -3372,7 +3737,8 @@ static bool8 BuildLabEntries(BattleRequest *request, const u8 **reason)
                 hp = 1;
             SetMonData(mon, MON_DATA_HP, &hp);
             SetMonData(mon, MON_DATA_STATUS, &status);
-            SetMonData(mon, MON_DATA_HELD_ITEM, &spec->item);
+            if (e1 == NULL || !e1->isSet)
+                SetMonData(mon, MON_DATA_HELD_ITEM, &spec->item);
             if (FillEntry(GC_EXTRA_SLOT_BASE + index, &entries[i]) == 0)
             {
                 *reason = side ? sText_NoOpponentMoves : sText_NoMoves;
@@ -4121,6 +4487,7 @@ static bool8 Init(const u8 **reason)
     sBattle->gen7Terrain = sBattle->lab && sLabFixtures[sBattle->lab].gen7Terrain;
     sBattle->strictItems = sBattle->lab ? sLabFixtures[sBattle->lab].strictItems : sPendingStrictItems;
     sBattle->gen3Items = sBattle->lab && sLabFixtures[sBattle->lab].gen3Items;
+    sBattle->labGeneration = LabE1Of(sBattle->lab) != NULL ? LabE1Of(sBattle->lab)->generation : 0;
     sPendingStrictItems = FALSE;  // one battle only
     sBattle->count = sBattle->roster && sBattle->format == BATTLE_FORMAT_DOUBLE ? 3 : sBattle->fieldCount;
     if (sBattle->lab)
@@ -5151,6 +5518,8 @@ void FrontierGcBattle_TestExportFixture(u8 lab, u8 roster, u8 format, bool8 endu
         result->itemState = sBattle->itemState;
         result->itemReason = sBattle->itemReason;
         result->gimmickState = sBattle->gimmickState;
+        result->beastBoostGate = sBattle->testBeastBoost;
+        result->beastBoostGateBy = sBattle->testBeastBoostBy;
         result->request = AllocZeroed(sizeof(*result->request));
         if (!battle_request_decode(sBattle->request, sBattle->requestLength, result->request))
             TRY_FREE_AND_SET_NULL(result->request);

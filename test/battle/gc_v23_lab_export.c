@@ -120,7 +120,7 @@ TEST("GC V23 Lab export: fixtures L126-L193 (Weakness Policy, Kee and Maranga Be
     enum { CAPACITY = BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES) };
     struct FrontierGcExportResult r;
     u32 lab;
-    EXPECT_EQ(FrontierGcBattle_TestLabCount(), LAST_C3C_LAB);
+    EXPECT_GE(FrontierGcBattle_TestLabCount(), LAST_C3C_LAB);  // M4-B1d-0d adds L194-
     for (lab = FIRST_C3C_LAB; lab <= LAST_C3C_LAB; lab++)
         PARAMETRIZE_LABEL("L%d", lab) {}
     lab = FIRST_C3C_LAB + gFunctionTestRunnerState->runParameter;
