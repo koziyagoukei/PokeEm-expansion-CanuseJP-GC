@@ -231,7 +231,7 @@ SINGLE_BATTLE_TEST("GC E1 reference: Return's power does not change during the b
     s16 first, second, third;
     GIVEN {
         PLAYER(SPECIES_WOBBUFFET) { Friendship(100); Level(50); Attack(100); Speed(100); Moves(MOVE_RETURN, MOVE_CELEBRATE); }
-        PLAYER(SPECIES_WYNAUT) { Moves(MOVE_CELEBRATE); }
+        PLAYER(SPECIES_WYNAUT) { Speed(50); Moves(MOVE_CELEBRATE); }
         OPPONENT(SPECIES_WOBBUFFET) { Level(50); Defense(100); MaxHP(999); HP(999); Speed(1); Moves(MOVE_CELEBRATE); }
     } WHEN {
         TURN { MOVE(player, MOVE_RETURN, ROLL, criticalHit: FALSE); }
