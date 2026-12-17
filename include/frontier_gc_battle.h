@@ -21,6 +21,22 @@ void FrontierGcBattle_FreeGfx(void);
 // item, if an item is not simulated (RULE_STRICT_ITEMS).
 void FrontierGcBattle_SetStrictItems(bool8 strict);
 
+// Exporter feature generation (M4-B1d-0c, gba-gc-extension docs/b1d0-e1-spec.md 4).
+// A generation says which static conversions the exporter makes. It is not
+// sent: the request bytes and the GC that reads them do not change. Each
+// conversion also has the first request version it is made for, so a later
+// request version keeps it (a feature is never tied to "the latest version").
+//   generation 1: the exporter of M4-B1d-0 and before
+//   generation 2: E1 (Hidden Power, Return, Frustration as plain hits; Beast
+//                 Boost as BABIL_KO_STAT; the four critical-hit abilities as
+//                 having no effect under RULE_NO_CRITICAL_HITS), for requests
+//                 V23 (FGC_E1_MIN_VERSION) and later
+// Requests V11-V22 and V23 at generation 1 are built exactly as before.
+#define FGC_EXPORT_GENERATION_BASE 1
+#define FGC_EXPORT_GENERATION_E1   2
+#define FGC_EXPORT_GENERATION      FGC_EXPORT_GENERATION_E1  // what battles use
+#define FGC_E1_MIN_VERSION         BATTLE_APP_VERSION_HIT_STAT_ITEMS
+
 // Whether the battle's held items take part (V17), as the GBA shows it.
 enum FrontierGcItemState
 {
@@ -42,6 +58,19 @@ enum FrontierGcGimmickItemState
     FGC_GIMMICK_ITEMS_OFF_MOVE,     // a Pokemon knows a move that reads or moves held items
 };
 
+// M4-B1d-0c: Beast Boost (E1) in a request, for the first holder the exporter
+// looked at; the first reason found. UNSUPPORTED keeps the M4-B1d-0 handling.
+enum FrontierGcBeastBoost
+{
+    FGC_BEAST_BOOST_NONE,          // no Pokemon of the battle has Beast Boost
+    FGC_BEAST_BOOST_SENT,          // sent as BABIL_KO_STAT
+    FGC_BEAST_BOOST_OFF_E1,        // older generation or request version
+    FGC_BEAST_BOOST_OFF_MOVE,      // a Pokemon knows a move that can change its stats or ability
+    FGC_BEAST_BOOST_OFF_ABILITY,   // a Pokemon has an ability that can change or suppress it
+    FGC_BEAST_BOOST_OFF_FORM,      // the holder can change form in this battle
+    FGC_BEAST_BOOST_OFF_RULES,     // the request allows gimmicks (Mega Evolution, Dynamax, Tera)
+};
+
 #if TESTING
 // Test hooks (test/battle/gc_gimmick_item_reference.c): the exporter's own
 // judgement, through the code a real battle runs.
@@ -53,6 +82,7 @@ struct FrontierGcExportTest
     bool8 strictItems;    // FrontierGcBattle_SetStrictItems
     bool8 strictAll;      // also RULE_STRICT_ABILITIES and RULE_STRICT_MOVES
     bool8 allowGimmicks;  // a request without RULE_NO_GIMMICKS
+    bool8 allowCriticalHits;  // M4-B1d-0c: a request without RULE_NO_CRITICAL_HITS (exporter tests only)
     struct Pokemon *mons; // `count` player Pokemon, then `count` opponents
 };
 struct FrontierGcExportResult
@@ -63,6 +93,8 @@ struct FrontierGcExportResult
     u16 itemReason;          // the item or ability that turned every item off
     u8 gimmickState;         // FGC_GIMMICK_ITEMS_*
     BattleRequest *request;  // the request as the GC decodes it (caller frees; NULL if not built)
+    u8 beastBoostGate;       // M4-B1d-0c FGC_BEAST_BOOST_*: why Beast Boost stayed UNSUPPORTED
+    u16 beastBoostGateBy;    // the move or ability that closed the gate (0 otherwise)
 };
 u8 FrontierGcBattle_TestMoveSupport(u8 roster, u8 format, u16 move);  // UNSUP_* reasons, 0 = supported
 u8 FrontierGcBattle_TestGimmickItem(u16 item, u16 species);          // 0, or the audited candidate's kind
@@ -72,6 +104,12 @@ void FrontierGcBattle_TestExportFixture(u8 lab, u8 roster, u8 format, bool8 endu
 u8 FrontierGcBattle_TestLabCount(void);
 void FrontierGcBattle_TestResolveAbility(u8 roster, u16 ability, BattleAbility *out);
 void FrontierGcBattle_TestSetLegacyExport(bool8 legacy);  // TRUE: as M4-B1a (no move flags, no gimmick items)
+// M4-B1d-0c: build with another exporter generation (0 = FGC_EXPORT_GENERATION), for
+// TestExport, TestExportFixture and TestMoveSupport alike; tests set it back to 0.
+#define FGC_HAS_EXPORT_GENERATION 1
+void FrontierGcBattle_TestSetExportGeneration(u8 generation);
+// M4-B1d-0c: the move as FillEntry resolves it for `mon` (E1 reads its IVs and friendship).
+void FrontierGcBattle_TestResolveMonMove(u8 roster, u8 format, struct Pokemon *mon, u16 move, BattleMove *out);
 #endif
 
 #endif // GUARD_FRONTIER_GC_BATTLE_H

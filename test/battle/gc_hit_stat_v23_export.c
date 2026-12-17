@@ -471,28 +471,69 @@ static void Measure(struct Pokemon *mons, u8 roster, u32 *c, u16 *why, u32 *size
     TRY_FREE_AND_SET_NULL(r.request);
 }
 
+// M4-B1d-0c: V23 is measured at exporter generation 1 (the B1c-3 contract
+// this test pins: only the three items change V23), and again at the
+// generation battles use (v23e1=), where a set may change only if it has an
+// E1 element (Hidden Power, Return, Frustration, Beast Boost, a critical-hit
+// ability; gc_e1_export.c).
+static bool32 HasE1Element(struct Pokemon *mon)
+{
+    for (u32 m = 0; m < MAX_MON_MOVES; m++)
+    {
+        const u16 move = GetMonData(mon, MON_DATA_MOVE1 + m);
+        if (move == MOVE_HIDDEN_POWER || move == MOVE_RETURN || move == MOVE_FRUSTRATION)
+            return TRUE;
+    }
+    switch (GetMonAbility(mon))
+    {
+    case ABILITY_BEAST_BOOST:
+    case ABILITY_BATTLE_ARMOR:
+    case ABILITY_SHELL_ARMOR:
+    case ABILITY_SNIPER:
+    case ABILITY_SUPER_LUCK:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 TEST("GC hit stat V23 export coverage: Battle Frontier sets in V22 and V23")
 {
-    u32 chunk, v22[C_COUNT] = {0}, v23[C_COUNT] = {0}, sets = 0, holders = 0, strikers[3] = {0}, maxSize = 0;
+    u32 chunk, v22[C_COUNT] = {0}, v23[C_COUNT] = {0}, v23e1[C_COUNT] = {0}, sets = 0, holders = 0, strikers[3] = {0}, maxSize = 0;
+    u32 e1Sets = 0, e1Changed = 0;
     struct Pokemon *mons = AllocZeroed(2 * sizeof(struct Pokemon));
     for (chunk = 0; chunk < (NUM_FRONTIER_MONS + COVERAGE_CHUNK - 1) / COVERAGE_CHUNK; chunk++)
         PARAMETRIZE_LABEL("%d", chunk) {}
     chunk = gFunctionTestRunnerState->runParameter;
     for (u32 set = chunk * COVERAGE_CHUNK; set < (chunk + 1) * COVERAGE_CHUNK && set < NUM_FRONTIER_MONS; set++)
     {
-        u32 a[C_COUNT] = {0}, b[C_COUNT] = {0}, sizeA = 0, sizeB = 0;
-        u16 whyA, whyB;
+        u32 a[C_COUNT] = {0}, b[C_COUNT] = {0}, c[C_COUNT] = {0}, sizeA = 0, sizeB = 0, sizeC = 0;
+        u16 whyA, whyB, whyC;
         CreateFacilityMon(&gBattleFrontierMons[set], 50, 31, 0x12345678, 0, &mons[0]);
         MakeMon(&mons[1], ABILITY_NONE, ITEM_NONE, MOVE_TACKLE);
         const u16 item = gBattleFrontierMons[set].heldItem;
         sets++;
         Measure(mons, V22, a, &whyA, &sizeA);
+        FrontierGcBattle_TestSetExportGeneration(FGC_EXPORT_GENERATION_BASE);
         Measure(mons, V23, b, &whyB, &sizeB);
+        FrontierGcBattle_TestSetExportGeneration(0);
+        Measure(mons, V23, c, &whyC, &sizeC);
+        if (HasE1Element(&mons[0]))
+        {
+            e1Sets++;
+            e1Changed += memcmp(b, c, sizeof(b)) != 0 || sizeB != sizeC;
+        }
+        else
+        {
+            EXPECT_EQ(memcmp(b, c, sizeof(b)), 0);  // E1 changes only the sets that have an E1 element
+            EXPECT_EQ(sizeB, sizeC);
+            EXPECT_EQ(whyB, whyC);
+        }
         const struct Gate *g = GateOf(GetMonAbility(&mons[0]));
         for (u32 i = 0; i < 3; i++)
             strikers[i] += Expected(g, i, BATTLE_FORMAT_SINGLE, R_FOE_LEAD);  // sets that turn such a holder's battle off
         for (u32 i = 0; i < C_COUNT; i++)
-            v22[i] += a[i], v23[i] += b[i];
+            v22[i] += a[i], v23[i] += b[i], v23e1[i] += c[i];
         maxSize = sizeB > maxSize ? sizeB : maxSize;
         if (item == ITEM_WEAKNESS_POLICY || item == ITEM_KEE_BERRY || item == ITEM_MARANGA_BERRY)
         {
@@ -511,4 +552,6 @@ TEST("GC hit stat V23 export coverage: Battle Frontier sets in V22 and V23")
     Test_MgbaPrintf("COVER23 chunk=%d sets=%d v22=%d/%d/%d/%d v23=%d/%d/%d/%d holders=%d strikers=%d/%d/%d maxBytes=%d", chunk,
                     sets, v22[0], v22[1], v22[2], v22[3], v23[0], v23[1], v23[2], v23[3], holders, strikers[0], strikers[1],
                     strikers[2], maxSize);
+    Test_MgbaPrintf("COVER23E1 chunk=%d sets=%d v23e1=%d/%d/%d/%d e1sets=%d e1changed=%d", chunk, sets, v23e1[0], v23e1[1],
+                    v23e1[2], v23e1[3], e1Sets, e1Changed);
 }

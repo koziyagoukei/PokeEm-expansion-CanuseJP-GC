@@ -66,7 +66,9 @@ struct FrontierGcBattle
     u8 gimmickState;   // V18 FGC_GIMMICK_ITEMS_*: the audited Z-Crystals and Mega Stones (AcceptGimmickItems)
 #if TESTING
     struct Pokemon *testMons;  // FrontierGcBattle_TestExport: the battle's Pokemon
-    bool8 testStrictAll, testAllowGimmicks;
+    bool8 testStrictAll, testAllowGimmicks, testAllowCriticalHits;
+    u8 testBeastBoost;     // FGC_BEAST_BOOST_* (ExportE1Abilities)
+    u16 testBeastBoostBy;
 #endif
     u8 rotation, target;
     BattleMultiState multiState;
@@ -625,6 +627,71 @@ static EWRAM_DATA bool8 sTestLegacyExport = FALSE;
 #define LEGACY_EXPORT() FALSE
 #endif
 
+// ---------------------------------------------------------------------------
+// M4-B1d-0c: the exporter generation and E1 (gba-gc-extension docs/b1d0-e1-spec.md).
+// E1 sends, from the request version FGC_E1_MIN_VERSION on, four things the GC
+// core already runs in place of what it does not: no new record, no GC change.
+#if TESTING
+static EWRAM_DATA u8 sTestExportGeneration = 0;  // 0: FGC_EXPORT_GENERATION
+#define EXPORT_GENERATION() (sTestExportGeneration ? sTestExportGeneration : FGC_EXPORT_GENERATION)
+#else
+#define EXPORT_GENERATION() FGC_EXPORT_GENERATION
+#endif
+
+static bool8 E1Enabled(void)
+{
+    return EXPORT_GENERATION() >= FGC_EXPORT_GENERATION_E1 && sBattle->roster >= FGC_E1_MIN_VERSION;
+}
+
+// The Pokemon whose moves ResolveMove is resolving (FillEntry); NULL elsewhere.
+// Hidden Power reads its IVs, Return and Frustration its friendship.
+static EWRAM_DATA struct Pokemon *sMoveMon = NULL;
+// ResolveMove turned this move into a plain hit (ResolveEffects lets it through).
+static EWRAM_DATA bool8 sE1PlainHit = FALSE;
+
+// E1 moves: their power or type as this build computes it in battle, from data
+// that cannot change during a GC battle (gc_e1_reference.c):
+//  - Hidden Power: power 60 (B_HIDDEN_POWER_DMG >= GEN_6), special, the type of
+//    the IVs (GetDynamicMoveType returns it before any ability or field is looked at);
+//  - Return / Frustration: 10 * friendship / 25 (or 255 - friendship), floored, at
+//    least 1 (B_RETURN_FRUSTRATION_DMG >= GEN_3); friendship changes in battle only
+//    through an X item from the bag, which a GC battle has not.
+// Under other configs the move stays unsupported.
+static void ResolveE1Move(enum Move move, BattleMove *out)
+{
+    const enum BattleMoveEffects effect = GetMoveEffect(move);
+    u32 power;
+
+    if (sMoveMon == NULL || !E1Enabled())
+        return;
+    switch (effect)
+    {
+    case EFFECT_HIDDEN_POWER:
+    {
+        const enum Type type = GetDynamicMoveType(sMoveMon, move, 0, ABILITY_NONE, HOLD_EFFECT_NONE, MON_OUTSIDE_BATTLE);
+        if (GetConfig(B_HIDDEN_POWER_DMG) < GEN_6 || out->category != BCAT_SPECIAL || GetMovePower(move) != 60
+         || type == TYPE_NONE || type >= NUMBER_OF_MON_TYPES || !gTypesInfo[type].isHiddenPowerType)
+            return;
+        out->type = type;
+        out->power = 60;
+        break;
+    }
+    case EFFECT_RETURN:
+    case EFFECT_FRUSTRATION:
+    {
+        const u32 friendship = GetMonData(sMoveMon, MON_DATA_FRIENDSHIP);
+        if (GetConfig(B_RETURN_FRUSTRATION_DMG) < GEN_3 || out->category != BCAT_PHYSICAL)
+            return;
+        power = 10 * (effect == EFFECT_RETURN ? friendship : MAX_FRIENDSHIP - friendship) / 25;
+        out->power = power ? power : 1;
+        break;
+    }
+    default:
+        return;
+    }
+    sE1PlainHit = TRUE;
+}
+
 static u8 UnmodelledMoveFlags(enum Move move)
 {
     if (LEGACY_EXPORT())
@@ -685,6 +752,12 @@ static u8 ResolveEffects(enum Move move, BattleMove *out)
     {
     case EFFECT_HIT:
     case EFFECT_STAT_CHANGE:
+        break;
+    case EFFECT_HIDDEN_POWER:  // E1: power and type fixed by ResolveE1Move, else unsupported
+    case EFFECT_RETURN:
+    case EFFECT_FRUSTRATION:
+        if (!sE1PlainHit)
+            return UNSUP_EFFECT;
         break;
     case EFFECT_DOUBLE_POWER_ON_ARG_STATUS:  // Hex (V13+)
     case EFFECT_BRINE:                       // V14+
@@ -859,6 +932,7 @@ static u32 ExportCondition(u32 status)
 static void ResolveMove(enum Move move, BattleMove *out)
 {
     memset(out, 0, sizeof(*out));
+    sE1PlainHit = FALSE;
     if (move == MOVE_NONE || move >= MOVES_COUNT_ALL)
     {
         out->unsupported = UNSUP_EMPTY;
@@ -888,6 +962,7 @@ static void ResolveMove(enum Move move, BattleMove *out)
     {
         if (sBattle->format == BATTLE_FORMAT_TRIPLE && move == MOVE_WING_ATTACK)
             out->target |= BTARGET_IGNORE_DISTANCE;
+        ResolveE1Move(move, out);  // M4-B1d-0c (V23+ at generation 2 only)
         out->unsupported = ResolveEffects(move, out);
         return;
     }
@@ -2256,12 +2331,14 @@ static u8 FillEntry(u32 slot, BattleEntry *entry)
         entry->mon.ability = ResolveAbility(entry->record.ability);
     if (ItemsEnabled())
         entry->mon.item = ResolveItem(entry->record.held_item, species);
+    sMoveMon = mon;  // E1: Hidden Power's IVs, Return's friendship
     for (i = 0; i < MAX_MON_MOVES; i++)
     {
         ResolveMove(entry->record.moves[i], &entry->mon.moves[i]);
         if (entry->mon.moves[i].unsupported == 0 && entry->record.pp[i] > 0)
             mask |= 1u << i;
     }
+    sMoveMon = NULL;
     return mask;
 }
 
@@ -3661,6 +3738,192 @@ static bool32 ResolveVolatileRules(BattleVolatileRules *rules)
     return battle_volatile_rules_valid(rules);
 }
 
+// ---------------------------------------------------------------------------
+// M4-B1d-0c, E1 abilities (gba-gc-extension docs/b1d0-e1-spec.md 3.3, 3.4). Their
+// blocks depend on the whole battle and its final rules, so FillEntry leaves
+// them UNSUPPORTED (ResolveAbility) and BuildRequest decides here.
+
+// Beast Boost (AbilityBattleEffects, GetHighestStatId): after a move of the
+// holder knocks out Pokemon (allies too) and either side has one left, the
+// highest of its Attack, Defense, Sp. Atk and Sp. Def, the first in that order
+// on a tie, or Speed if strictly higher, rises one stage per Pokemon, unless
+// it is at +6. The stats are gBattleMons' own (no stage, no item): those of the
+// record unless something changes them or the ability in the battle. Then the
+// stat is fixed for the battle and the block is Moxie's with that stat.
+static u8 BeastBoostStat(const PokemonRecord *r)
+{
+    u8 stat = BSTAT_ATK;
+    u32 highest = r->attack;
+    if (r->defense > highest)
+        highest = r->defense, stat = BSTAT_DEF;
+    if (r->sp_attack > highest)
+        highest = r->sp_attack, stat = BSTAT_SPA;
+    if (r->sp_defense > highest)
+        highest = r->sp_defense, stat = BSTAT_SPD;
+    if (r->speed > highest)
+        stat = BSTAT_SPE;
+    return stat;
+}
+
+// Moves that change a Pokemon's stats (not stages) or ability in this build,
+// whoever uses them: Power Trick, Power Split, Guard Split, Speed Swap and
+// Transform its stats; Wonder Room which stats GetHighestStatId compares;
+// Skill Swap, Entrainment, Role Play, Simple Beam and Worry Seed, Gastro
+// Acid, Doodle and Core Enforcer its ability. All are unsupported moves today;
+// each closes the gate for every Beast Boost holder of the battle.
+static bool8 BeastBoostGateMove(u16 move)
+{
+    u32 i;
+    if (move == MOVE_NONE || move >= MOVES_COUNT)
+        return FALSE;
+    switch (GetMoveEffect(move))
+    {
+    case EFFECT_POWER_TRICK:
+    case EFFECT_POWER_SPLIT:
+    case EFFECT_GUARD_SPLIT:
+    case EFFECT_SPEED_SWAP:
+    case EFFECT_TRANSFORM:
+    case EFFECT_WONDER_ROOM:
+    case EFFECT_SKILL_SWAP:
+    case EFFECT_ENTRAINMENT:
+    case EFFECT_ROLE_PLAY:
+    case EFFECT_OVERWRITE_ABILITY:
+    case EFFECT_GASTRO_ACID:
+    case EFFECT_DOODLE:
+        return TRUE;
+    default:
+        break;
+    }
+    for (i = 0; i < GetMoveAdditionalEffectCount(move); i++)
+    {
+        if (GetMoveAdditionalEffectById(move, i)->moveEffect == MOVE_EFFECT_CORE_ENFORCER)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// Abilities that change or suppress another Pokemon's ability (Mummy,
+// Lingering Aroma, Wandering Spirit on contact; Neutralizing Gas), or copy
+// one (Trace, Receiver, Power of Alchemy, Imposter, which would then hold a
+// Beast Boost the GC does not run). The GC runs none of them.
+static bool8 BeastBoostGateAbility(u16 ability)
+{
+    switch (ability)
+    {
+    case ABILITY_MUMMY:
+    case ABILITY_LINGERING_AROMA:
+    case ABILITY_WANDERING_SPIRIT:
+    case ABILITY_NEUTRALIZING_GAS:
+    case ABILITY_TRACE:
+    case ABILITY_RECEIVER:
+    case ABILITY_POWER_OF_ALCHEMY:
+    case ABILITY_IMPOSTER:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+// The gate is the battle's: every Pokemon of both sides, the bench too (any
+// may come in; in Double and Triple an ally acts beside the holder).
+static u8 BeastBoostGate(const BattleRequest *r, const BattleEntry *holder, u16 *by)
+{
+    u32 side, i, m;
+    *by = 0;
+    if (!(r->rules & RULE_NO_GIMMICKS))
+        return FGC_BEAST_BOOST_OFF_RULES;
+    if (ChangesFormByItself(SanitizeSpeciesId(holder->record.species), holder->record.held_item)
+     || ItemChangesFormInBattle(SanitizeSpeciesId(holder->record.species), holder->record.held_item))
+    {
+        *by = holder->record.species;
+        return FGC_BEAST_BOOST_OFF_FORM;
+    }
+    for (side = 0; side < 2; side++)
+    {
+        const BattleEntry *e = side ? r->opponent : r->player;
+        const u32 count = side ? r->opponent_count : r->player_count;
+        for (i = 0; i < count; i++)
+        {
+            if (BeastBoostGateAbility(e[i].record.ability))
+            {
+                *by = e[i].record.ability;
+                return FGC_BEAST_BOOST_OFF_ABILITY;
+            }
+            for (m = 0; m < MAX_MON_MOVES; m++)
+            {
+                if (BeastBoostGateMove(e[i].record.moves[m]))
+                {
+                    *by = e[i].record.moves[m];
+                    return FGC_BEAST_BOOST_OFF_MOVE;
+                }
+            }
+        }
+    }
+    return FGC_BEAST_BOOST_SENT;
+}
+
+// Battle Armor, Shell Armor, Sniper and Super Luck act only through critical
+// hits (CalcCritChanceStage, the critical-hit multiplier). The GC core has no
+// critical hits and every request it gets says RULE_NO_CRITICAL_HITS: under
+// that rule they have no effect, so they are sent as NONE ("no effect under
+// the current rules": neither implemented nor approximated). Without the rule
+// they stay UNSUPPORTED, and moves that always land a critical hit stay
+// unsupported moves either way (UnmodelledMoveFlags, ResolveEffects).
+static bool8 CritOnlyAbility(u16 ability)
+{
+    switch (ability)
+    {
+    case ABILITY_BATTLE_ARMOR:
+    case ABILITY_SHELL_ARMOR:
+    case ABILITY_SNIPER:
+    case ABILITY_SUPER_LUCK:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+// After the rules are final; generation 1 and requests before V23 are left as they were.
+static void ExportE1Abilities(BattleRequest *r)
+{
+    u32 side, i;
+    u8 beastBoost = FGC_BEAST_BOOST_NONE;
+    u16 beastBoostBy = 0;
+    for (side = 0; side < 2; side++)
+    {
+        BattleEntry *e = side ? r->opponent : r->player;
+        const u32 count = side ? r->opponent_count : r->player_count;
+        for (i = 0; i < count; i++)
+        {
+            BattleAbility *a = &e[i].mon.ability;
+            if (a->cls != BACLASS_UNSUPPORTED || a->source != e[i].record.ability)
+                continue;
+            if (e[i].record.ability == ABILITY_BEAST_BOOST)
+            {
+                u16 by = 0;
+                u8 state = !E1Enabled() || r->version < BATTLE_REQUEST_VERSION_ABILITY_HOOKS
+                         ? FGC_BEAST_BOOST_OFF_E1 : BeastBoostGate(r, &e[i], &by);
+                if (state == FGC_BEAST_BOOST_SENT)
+                    AddHook(a, HOOK(BABIL_KO_STAT, BeastBoostStat(&e[i].record), 1, 0, 0, 0, 0, 0));
+                if (beastBoost == FGC_BEAST_BOOST_NONE)
+                    beastBoost = state, beastBoostBy = by;
+            }
+            else if (CritOnlyAbility(e[i].record.ability) && E1Enabled() && (r->rules & RULE_NO_CRITICAL_HITS))
+            {
+                a->cls = BACLASS_NONE;
+                a->count = 0;
+            }
+        }
+    }
+#if TESTING
+    sBattle->testBeastBoost = beastBoost;
+    sBattle->testBeastBoostBy = beastBoostBy;
+#else
+    (void)beastBoost;
+    (void)beastBoostBy;
+#endif
+}
+
 static bool8 IsLegacySingle(void)
 {
     return sBattle->format == BATTLE_FORMAT_SINGLE && !sBattle->roster;
@@ -3724,6 +3987,8 @@ static bool8 BuildRequest(const u8 **reason)
         request->rules &= ~RULE_NO_GIMMICKS;
     if (sBattle->testStrictAll)
         request->rules |= RULE_STRICT_ABILITIES | (request->version >= BATTLE_REQUEST_VERSION_WEATHER ? RULE_STRICT_MOVES : 0);
+    if (sBattle->testAllowCriticalHits)
+        request->rules &= ~RULE_NO_CRITICAL_HITS;
 #endif
     // Ability lab: the battle id seeds the GC (repeatable runs); one fixture checks strict rules.
     // V15 fixtures are strict for moves too: every move must be simulated.
@@ -3731,6 +3996,9 @@ static bool8 BuildRequest(const u8 **reason)
         request->rules |= RULE_FIXED_SEED | (sLabFixtures[sBattle->lab].strict ? RULE_STRICT_ABILITIES : 0)
                         | (sLabFixtures[sBattle->lab].strict && request->version >= BATTLE_REQUEST_VERSION_WEATHER
                            ? RULE_STRICT_MOVES : 0);
+    // M4-B1d-0c: E1 abilities, once the rules that decide them are final.
+    if (request->version >= BATTLE_REQUEST_VERSION_ABILITIES)
+        ExportE1Abilities(request);
     if (request->version >= BATTLE_REQUEST_VERSION_CONDITIONS)
     {
         if (!ResolveConditionRules(&request->conditions))
@@ -4840,7 +5108,10 @@ void FrontierGcBattle_TestExport(const struct FrontierGcExportTest *test, struct
     sBattle->testMons = test->mons;
     sBattle->testStrictAll = test->strictAll;
     sBattle->testAllowGimmicks = test->allowGimmicks;
+    sBattle->testAllowCriticalHits = test->allowCriticalHits;
     result->built = BuildRequest(&reason);
+    result->beastBoostGate = sBattle->testBeastBoost;
+    result->beastBoostGateBy = sBattle->testBeastBoostBy;
     result->refusal = reason;
     result->itemState = sBattle->itemState;
     result->itemReason = sBattle->itemReason;
@@ -4902,5 +5173,25 @@ void FrontierGcBattle_TestResolveAbility(u8 roster, u16 ability, BattleAbility *
 void FrontierGcBattle_TestSetLegacyExport(bool8 legacy)
 {
     sTestLegacyExport = legacy;
+}
+
+void FrontierGcBattle_TestSetExportGeneration(u8 generation)
+{
+    sTestExportGeneration = generation;
+}
+
+// test/battle/gc_e1_export.c: the move block FillEntry gives `move` for `mon`.
+void FrontierGcBattle_TestResolveMonMove(u8 roster, u8 format, struct Pokemon *mon, u16 move, BattleMove *out)
+{
+    struct FrontierGcBattle *saved = sBattle;
+    sBattle = AllocZeroed(sizeof(*sBattle));
+    sBattle->roster = roster;
+    sBattle->format = format;
+    sBattle->fieldCount = format == BATTLE_FORMAT_SINGLE ? 1 : format == BATTLE_FORMAT_DOUBLE ? 2 : 3;
+    sMoveMon = mon;
+    ResolveMove(move, out);
+    sMoveMon = NULL;
+    Free(sBattle);
+    sBattle = saved;
 }
 #endif
