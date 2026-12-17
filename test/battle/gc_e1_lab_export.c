@@ -78,7 +78,7 @@ static const struct
     [236] = {V23, FALSE, BUILT, GENS, 0, 0, TRUE},
     [237] = {V22, TRUE, BUILT, GENS, 0, 0, FALSE},
     [238] = {V23, FALSE, BUILT, VEEVEE},
-    [239] = {V23, TRUE, BUILT, SET_HP, 3, 0, TYPE_GROUND},  // IVs 31/30/31/30/30/31 (HP Atk Def SpA SpD Spe)
+    [239] = {V23, TRUE, BUILT, SET_HP, 3, 0, TYPE_FIRE},  // TRAINER_PARTY_IVS(31, 30, 31, 30, 30, 31): HP Atk Def Spe SpA SpD
     [240] = {V23, TRUE, BUILT, SET_RF, 3, MOVE_RETURN, 102},
     [241] = {V23, TRUE, BUILT, SET_RF, 3, MOVE_FRUSTRATION, 102},  // the Factory turns Return into Frustration, friendship 0
     [242] = {V23, TRUE, BUILT, SET_BB},
