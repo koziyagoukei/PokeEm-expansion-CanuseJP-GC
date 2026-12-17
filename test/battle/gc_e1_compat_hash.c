@@ -8,6 +8,7 @@
 #include "battle_frontier.h"
 #include "frontier_gc_battle.h"
 #include "malloc.h"
+#include "random.h"
 #include "constants/battle_frontier_mons.h"
 
 // M4-B1d-0c old-output check (gba-gc-extension docs/b1d0-e1-spec.md 9): one
@@ -135,6 +136,7 @@ TEST("GC E1 compat hash: every Frontier set, V11 to V23")
         u32 h[V23 - V11 + 2];
         u8 b[V23 - V11 + 3] = {0}, ist[V23 - V11 + 3] = {0};
         u32 n = 0;
+        SeedRng(0x4E310000 + set);  // CreateFacilityMon draws the personality: the same on both builds
         CreateFacilityMon(&gBattleFrontierMons[set], 50, 31, 0x12345678, 0, &mons[0]);
         Foe(&mons[1]);
         for (u32 v = V11; v <= V23; v++, n++)

@@ -669,3 +669,30 @@ TEST("GC E1 export: a critical-hit ability is NONE only together with RULE_NO_CR
     }
     Free(mons);
 }
+
+// E1 names three moves. Other moves with the same effects (Pika Papow and
+// Veevee Volley use EFFECT_RETURN) are not part of it and stay unsupported.
+TEST("GC E1 export: only Hidden Power, Return and Frustration are converted")
+{
+    struct Pokemon *mon = AllocZeroed(sizeof(*mon));
+    u32 others = 0;
+    MakeMon(mon, SPECIES_EEVEE, 0, MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE);
+    for (u32 move = 1; move < MOVES_COUNT; move++)
+    {
+        const enum BattleMoveEffects effect = GetMoveEffect(move);
+        BattleMove out;
+        if (effect != EFFECT_HIDDEN_POWER && effect != EFFECT_RETURN && effect != EFFECT_FRUSTRATION)
+            continue;
+        FrontierGcBattle_TestResolveMonMove(V23, BATTLE_FORMAT_SINGLE, mon, move, &out);
+        if (move == MOVE_HIDDEN_POWER || move == MOVE_RETURN || move == MOVE_FRUSTRATION)
+        {
+            EXPECT_EQ(out.unsupported, 0);
+            continue;
+        }
+        others++;
+        Test_MgbaPrintf("E1X_OTHER move=%d effect=%d u=%d", move, effect, out.unsupported);
+        EXPECT_NE(out.unsupported, 0);
+    }
+    Free(mon);
+    EXPECT_GE(others, 1);  // Pika Papow, Veevee Volley in this build
+}

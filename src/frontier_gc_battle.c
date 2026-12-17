@@ -664,6 +664,10 @@ static void ResolveE1Move(enum Move move, BattleMove *out)
 
     if (sMoveMon == NULL || !E1Enabled())
         return;
+    // Only the three moves E1 names: other moves with these effects (Pika Papow,
+    // Veevee Volley: EFFECT_RETURN) stay unsupported until checked on their own.
+    if (move != MOVE_HIDDEN_POWER && move != MOVE_RETURN && move != MOVE_FRUSTRATION)
+        return;
     switch (effect)
     {
     case EFFECT_HIDDEN_POWER:

@@ -35,6 +35,8 @@ static void PrintRequest(u32 id, struct Pokemon *mons, u8 count, u8 format)
     if (!r.built || r.request == NULL)
     {
         Test_MgbaPrintf("E1N_REQ id=%d built=0 len=0", id);
+        if (r.refusal != NULL)
+            Test_MgbaPrintf("E1N_REFUSAL id=%d %S", id, r.refusal);
     }
     else
     {
@@ -234,10 +236,8 @@ DOUBLE_BATTLE_TEST("GC E1 native: Beast Boost after several knockouts")
                                    Speed(100); Moves(move, MOVE_SWORDS_DANCE, MOVE_MEDITATE); }
         PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); if (allyHp) HP(allyHp); Speed(1); Moves(MOVE_HARDEN); }
         PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Speed(1); Moves(MOVE_HARDEN); }
-        PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Speed(1); Moves(MOVE_HARDEN); }
         OPPONENT(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); HP(1); Speed(1); Moves(MOVE_HARDEN); }
         OPPONENT(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); HP(1); Speed(1); Moves(MOVE_HARDEN); }
-        OPPONENT(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Speed(1); Moves(MOVE_HARDEN); }
         OPPONENT(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Speed(1); Moves(MOVE_HARDEN); }
     } WHEN {
         if (setup) {
@@ -246,10 +246,10 @@ DOUBLE_BATTLE_TEST("GC E1 native: Beast Boost after several knockouts")
             TURN { MOVE(playerLeft, MOVE_MEDITATE); }
         }
         if (allyHp == 1)
-            TURN { MOVE(playerLeft, move, criticalHit: FALSE); SEND_OUT(opponentLeft, 2); SEND_OUT(opponentRight, 3);
+            TURN { MOVE(playerLeft, move, criticalHit: FALSE); SEND_OUT(opponentLeft, 2);
                    SEND_OUT(playerRight, 2); }
         else
-            TURN { MOVE(playerLeft, move, criticalHit: FALSE); SEND_OUT(opponentLeft, 2); SEND_OUT(opponentRight, 3); }
+            TURN { MOVE(playerLeft, move, criticalHit: FALSE); SEND_OUT(opponentLeft, 2); }
     } THEN {
         const u32 id = 5000 + i;
         Test_MgbaPrintf("E1N_CASE id=%d kind=stage plan=%s expect=%d,%d,%d,%d,%d", id, setup ? "1.1.2.0" : "0",
@@ -363,7 +363,7 @@ TEST("GC E1 native: the requests of the cases")
         PrintRequest(4000 + i, mons, 2, BATTLE_FORMAT_SINGLE);
         requests++;
     }
-    // Beast Boost, Double (5000..5002).
+    // Beast Boost, Double (5000..5002): three a side (the test export holds at most PARTY_SIZE foes).
     for (u32 i = 0; i < 3; i++)
     {
         const u16 move = i == 2 ? MOVE_EARTHQUAKE : MOVE_DAZZLING_GLEAM;
@@ -374,12 +374,10 @@ TEST("GC E1 native: the requests of the cases")
         BuildMon(&mons[0], &holder);
         BuildMon(&mons[1], i == 2 ? &low : &other);
         BuildMon(&mons[2], &other);
-        BuildMon(&mons[3], &other);
+        BuildMon(&mons[3], &low);
         BuildMon(&mons[4], &low);
-        BuildMon(&mons[5], &low);
-        BuildMon(&mons[6], &other);
-        BuildMon(&mons[7], &other);
-        PrintRequest(5000 + i, mons, 4, BATTLE_FORMAT_DOUBLE);
+        BuildMon(&mons[5], &other);
+        PrintRequest(5000 + i, mons, 3, BATTLE_FORMAT_DOUBLE);
         requests++;
     }
     // The gate (6000).
