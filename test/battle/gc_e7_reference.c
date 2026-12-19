@@ -97,7 +97,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Taunt before the target acts (3 turns, chos
 {
     static const u16 p[] = {MOVE_GROWL, MOVE_SCRATCH, MOVE_SCRATCH, MOVE_GROWL};
     static const u16 o[] = {MOVE_TAUNT, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -127,7 +127,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Taunt after the target acted (4 turns)")
 {
     static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, MOVE_SCRATCH, MOVE_SCRATCH, MOVE_GROWL};
     static const u16 o[] = {MOVE_TAUNT, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -152,7 +152,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Taunt's timer falls while the target sleeps
 {
     static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_TAUNT, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -172,7 +172,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Taunt's timer falls while the target sleeps
 // does not reset the timer.
 SINGLE_BATTLE_TEST("GC E7 reference: Taunt blocked by Oblivious / Aroma Veil, no refresh")
 {
-    u32 ability, species, second;
+    u32 ability = 0, species = 0, second = 0;
     PARAMETRIZE { species = SPECIES_SLOWPOKE;  ability = ABILITY_OBLIVIOUS;   second = FALSE; }
     PARAMETRIZE { species = SPECIES_SPRITZEE;  ability = ABILITY_AROMA_VEIL;  second = FALSE; }
     PARAMETRIZE { species = SPECIES_WOBBUFFET; ability = ABILITY_TELEPATHY;   second = TRUE; }
@@ -197,7 +197,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore before the target acts (replaces the
 {
     static const u16 p[] = {MOVE_CELEBRATE, MOVE_SCRATCH, E7_FORCED, E7_FORCED, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_CELEBRATE, MOVE_ENCORE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
     PARAMETRIZE { n = 4; }
@@ -224,7 +224,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore after the target acted (4 on the tim
 {
     static const u16 p[] = {MOVE_CELEBRATE, E7_FORCED, E7_FORCED, E7_FORCED, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_ENCORE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -247,7 +247,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore after the target acted (4 on the tim
 // last move with no PP left and on a target that has not moved.
 SINGLE_BATTLE_TEST("GC E7 reference: Encore and PP (ends at 0 PP, fails on 0 PP or no last move)")
 {
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }  // Encore on a move with 1 PP left: 3 on the timer
     PARAMETRIZE { n = 2; }  // the forced use takes the last PP: Encore ends this turn
     PARAMETRIZE { n = 3; }  // Encore on a move with 0 PP left: fails
@@ -271,7 +271,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore and PP (ends at 0 PP, fails on 0 PP 
 // paralysis or a failed (taunted) move leaves the earlier move in place.
 SINGLE_BATTLE_TEST("GC E7 reference: Encore takes the last move that ran (flinch / full paralysis)")
 {
-    u32 lost;
+    u32 lost = 0;
     PARAMETRIZE { lost = 0; }  // flinched
     PARAMETRIZE { lost = 1; }  // fully paralyzed
     GIVEN {
@@ -302,7 +302,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore takes the last move that ran (flinch
 // random opposing target for it (the chosen target is dropped).
 DOUBLE_BATTLE_TEST("GC E7 reference: Encore replacing a different move picks a random target (Double)")
 {
-    u32 pick;
+    u32 pick = 0;
     PARAMETRIZE { pick = 0; }
     PARAMETRIZE { pick = 1; }
     GIVEN {
@@ -334,7 +334,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Disable before the target acts (chosen move
 {
     static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_CELEBRATE, MOVE_DISABLE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
     PARAMETRIZE { n = 4; }
@@ -361,7 +361,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Disable after the target acted (4 on the ti
 {
     static const u16 p[] = {MOVE_SCRATCH, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_DISABLE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 3; }
     PARAMETRIZE { n = 4; }
@@ -382,7 +382,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Disable after the target acted (4 on the ti
 // Disable fails with no last move, on a last move with 0 PP, and while a move is disabled.
 SINGLE_BATTLE_TEST("GC E7 reference: Disable fails (no last move / 0 PP / already disabled)")
 {
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 0; }
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
@@ -407,7 +407,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Torment lasts 3 turns and blocks the last m
 {
     static const u16 p[] = {MOVE_SCRATCH, MOVE_CELEBRATE, MOVE_SCRATCH, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_TORMENT, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -456,7 +456,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Torment with a single move alternates with 
 {
     static const u16 p[] = {MOVE_SCRATCH, E7_FORCED, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_TORMENT, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -495,7 +495,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Torment after a flinch keeps the earlier la
 // it then hits, misses or has no effect.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice lock is set by a move that hits, misses or has no effect")
 {
-    u32 item, outcome, target;
+    u32 item = 0, outcome = 0, target = 0;
     PARAMETRIZE { item = ITEM_CHOICE_BAND;  outcome = 0; target = SPECIES_WOBBUFFET; }
     PARAMETRIZE { item = ITEM_CHOICE_SPECS; outcome = 0; target = SPECIES_WOBBUFFET; }
     PARAMETRIZE { item = ITEM_CHOICE_SCARF; outcome = 0; target = SPECIES_WOBBUFFET; }
@@ -523,7 +523,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock is set by a move that hits, mis
 // failing to Taunt / Disable) sets no lock.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice lock is not set by a turn lost before the move runs")
 {
-    u32 lost;
+    u32 lost = 0;
     PARAMETRIZE { lost = 0; }  // flinched
     PARAMETRIZE { lost = 1; }  // fully paralyzed
     PARAMETRIZE { lost = 2; }  // asleep
@@ -553,7 +553,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock is not set by a turn lost befor
 // a forced switch (Roar): the Pokemon that comes back can choose again.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice lock is cleared by switching and by Roar")
 {
-    u32 how;
+    u32 how = 0;
     PARAMETRIZE { how = 0; }  // switched out and back
     PARAMETRIZE { how = 1; }  // Roared out, then switched back
     GIVEN {
@@ -580,7 +580,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock on a move with no PP left gives
 {
     static const u16 p[] = {MOVE_SCRATCH, E7_FORCED, E7_FORCED};
     static const u16 o[] = {MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -603,7 +603,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock on a move with no PP left gives
 // Struggle became the last move, so the locked move is selectable again).
 SINGLE_BATTLE_TEST("GC E7 reference: Choice lock combined with Taunt, Disable, Torment")
 {
-    u32 limit, n;
+    u32 limit = 0, n = 0;
     for (u32 l = 0; l < 3; l++)
         for (u32 t = 1; t <= 5; t++)
             PARAMETRIZE { limit = l; n = t; }
@@ -635,7 +635,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock combined with Taunt, Disable, T
 // always the locked one), so the choice is the same; Encore of Struggle fails.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice lock combined with Encore")
 {
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }  // locked move with 1 PP: Struggle, then Encore on Struggle fails
@@ -666,7 +666,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock combined with Encore")
 // turn is not a selection.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice lock with a recharge move and a charge move")
 {
-    u32 move, n;
+    u32 move = 0, n = 0;
     PARAMETRIZE { move = MOVE_HYPER_BEAM; n = 1; }
     PARAMETRIZE { move = MOVE_HYPER_BEAM; n = 2; }
     PARAMETRIZE { move = MOVE_RAZOR_WIND; n = 1; }
@@ -715,7 +715,7 @@ DOUBLE_BATTLE_TEST("GC E7 reference: Choice lock in a Double battle")
 // leaves the other category alone. Kept apart from the lock above.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice Band / Specs modify only their category", s16 damage)
 {
-    u32 item, move;
+    u32 item = 0, move = 0;
     PARAMETRIZE { move = MOVE_SCRATCH; item = ITEM_NONE; }
     PARAMETRIZE { move = MOVE_SCRATCH; item = ITEM_CHOICE_BAND; }
     PARAMETRIZE { move = MOVE_SCRATCH; item = ITEM_CHOICE_SPECS; }
@@ -746,7 +746,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice Band / Specs modify only their categ
 // Each pair sits on either side of the computed speed.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice Scarf speed in turn order (stages, paralysis)")
 {
-    u32 spe, foe, para, playerFirst;
+    u32 spe = 0, foe = 0, para = 0, playerFirst = 0;
     PARAMETRIZE { spe = 100; foe = 149; para = FALSE; playerFirst = TRUE;  }  // 150
     PARAMETRIZE { spe = 100; foe = 151; para = FALSE; playerFirst = FALSE; }
     PARAMETRIZE { spe = 101; foe = 150; para = FALSE; playerFirst = TRUE;  }  // 151 (151.5 floored)
@@ -780,7 +780,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice Scarf speed in turn order (stages, p
 // Scarf after a +1 speed stage: (stage first) 100 * 3/2 = 150, then x1.5 = 225.
 SINGLE_BATTLE_TEST("GC E7 reference: Choice Scarf applies after the speed stage")
 {
-    u32 foe, playerFirst;
+    u32 foe = 0, playerFirst = 0;
     PARAMETRIZE { foe = 224; playerFirst = TRUE; }
     PARAMETRIZE { foe = 226; playerFirst = FALSE; }
     GIVEN {
@@ -811,7 +811,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice Scarf applies after the speed stage"
 // vest's Sp. Def x1.5 touches special hits only.
 SINGLE_BATTLE_TEST("GC E7 reference: Assault Vest selection (status moves blocked, all-status gives Struggle)")
 {
-    u32 onlyStatus;
+    u32 onlyStatus = 0;
     PARAMETRIZE { onlyStatus = FALSE; }
     PARAMETRIZE { onlyStatus = TRUE; }
     GIVEN {
@@ -834,7 +834,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Assault Vest selection (status moves blocke
 
 SINGLE_BATTLE_TEST("GC E7 reference: Assault Vest Sp. Def modifier (special only)", s16 damage)
 {
-    u32 item, move;
+    u32 item = 0, move = 0;
     PARAMETRIZE { move = MOVE_EMBER;   item = ITEM_NONE; }
     PARAMETRIZE { move = MOVE_EMBER;   item = ITEM_ASSAULT_VEST; }
     PARAMETRIZE { move = MOVE_SCRATCH; item = ITEM_NONE; }
@@ -861,7 +861,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Assault Vest Sp. Def modifier (special only
 // (the vest has no check when the move runs; recorded, not assumed).
 SINGLE_BATTLE_TEST("GC E7 reference: Assault Vest combined with Encore")
 {
-    u32 trick;
+    u32 trick = 0;
     PARAMETRIZE { trick = FALSE; }
     PARAMETRIZE { trick = TRUE; }
     GIVEN {
@@ -892,7 +892,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore + Disable on the encored move")
 {
     static const u16 p[] = {MOVE_SCRATCH, E7_FORCED, E7_FORCED, E7_FORCED, MOVE_CELEBRATE};
     static const u16 o[] = {MOVE_ENCORE, MOVE_DISABLE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -913,7 +913,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore + Taunt on an encored status move")
 {
     static const u16 p[] = {MOVE_CELEBRATE, E7_FORCED, E7_FORCED, E7_FORCED, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_ENCORE, MOVE_TAUNT, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -934,7 +934,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Taunt then Encore on a damaging move")
 {
     static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, E7_FORCED};
     static const u16 o[] = {MOVE_TAUNT, MOVE_ENCORE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -953,7 +953,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore ends when the encored move runs out 
 {
     static const u16 p[] = {MOVE_SCRATCH, E7_FORCED, MOVE_CELEBRATE};
     static const u16 o[] = {MOVE_ENCORE, MOVE_CELEBRATE, MOVE_CELEBRATE};
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
@@ -972,7 +972,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore ends when the encored move runs out 
 // Encore on a Pokemon that is recharging (its last move is the recharge move).
 SINGLE_BATTLE_TEST("GC E7 reference: Encore during a recharge turn")
 {
-    u32 n;
+    u32 n = 0;
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
     GIVEN {
@@ -991,7 +991,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore during a recharge turn")
 // Disable / Encore while a charge move is between its turns.
 SINGLE_BATTLE_TEST("GC E7 reference: Disable and Encore during a charge move")
 {
-    u32 limiter;
+    u32 limiter = 0;
     PARAMETRIZE { limiter = MOVE_DISABLE; }
     PARAMETRIZE { limiter = MOVE_ENCORE; }
     GIVEN {
@@ -1012,7 +1012,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Disable and Encore during a charge move")
 // Taunt, Encore, Disable and Torment end when the Pokemon switches out.
 SINGLE_BATTLE_TEST("GC E7 reference: switching out clears Taunt, Encore, Disable, Torment")
 {
-    u32 limiter;
+    u32 limiter = 0;
     PARAMETRIZE { limiter = MOVE_TAUNT; }
     PARAMETRIZE { limiter = MOVE_ENCORE; }
     PARAMETRIZE { limiter = MOVE_DISABLE; }
@@ -1057,7 +1057,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: a forced switch (Roar) clears Taunt")
 // fainted limited Pokemon starts free.
 SINGLE_BATTLE_TEST("GC E7 reference: fainting (the setter or the limited Pokemon)")
 {
-    u32 who;
+    u32 who = 0;
     PARAMETRIZE { who = 0; }  // the Taunt user faints
     PARAMETRIZE { who = 1; }  // the taunted Pokemon faints, the replacement comes in
     GIVEN {
