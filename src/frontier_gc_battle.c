@@ -67,6 +67,9 @@ struct FrontierGcBattle
     u16 itemReason;    // the item (ITEMS_OFF_ITEM) or ability (ITEMS_OFF_ABILITY) that normalised them
     u8 gimmickState;   // V18 FGC_GIMMICK_ITEMS_*: the audited Z-Crystals and Mega Stones (AcceptGimmickItems)
     u8 labGeneration;  // M4-B1d-0d debug lab: the exporter generation (0: FGC_EXPORT_GENERATION)
+    bool8 e7Off;       // M4-B1d-b: the E7 gate closed; E7 elements are built as at generation 2
+    u8 e7State;        // FGC_E7_* (FinishE7)
+    u16 e7GateBy;      // the move, ability or item that closed the gate
 #if TESTING
     struct Pokemon *testMons;  // FrontierGcBattle_TestExport: the battle's Pokemon
     bool8 testStrictAll, testAllowGimmicks, testAllowCriticalHits;
@@ -654,6 +657,58 @@ static bool8 E1Enabled(void)
     return ExportGeneration() >= FGC_EXPORT_GENERATION_E1 && sBattle->roster >= FGC_E1_MIN_VERSION;
 }
 
+// M4-B1d-b (gba-gc-extension docs/b1d-e7-design.md 7 and 14): E7 from request
+// V24 at generation 3. Rotation never: the GC refuses E7 there, so its
+// elements stay as before (unsupported moves, items off; strict refuses).
+// FinishE7 sets e7Off when the battle's gate closes, and the E7 moves and
+// items are then resolved again as at generation 2.
+static bool8 E7Enabled(void)
+{
+    return ExportGeneration() >= FGC_EXPORT_GENERATION_E7 && sBattle->roster >= FGC_E7_MIN_VERSION
+        && sBattle->format != BATTLE_FORMAT_ROTATION && !sBattle->e7Off;
+}
+
+// The measured descriptors (docs/b1d-e7-design.md 14.2) under this build's
+// configs; any other config keeps the move unsupported:
+//  - Taunt (Cmd_settaunt, B_TAUNT_TURNS >= GEN_5): B_TAUNT_TIMER - 1 = 4, 3 if the
+//    target has not acted this turn;
+//  - Encore (Cmd_trysetencore, B_ENCORE_TURNS >= GEN_5): B_ENCORE_TIMER = 4, 3 likewise;
+//  - Disable (Cmd_disablelastusedattack, B_DISABLE_TURNS >= GEN_5): B_DISABLE_TIMER = 4;
+//  - Torment (Cmd_settorment): the flag only, no timer: until the Pokemon leaves.
+// The move is a status move at one selected target, with no other effect.
+static u8 ResolveLimitMove(enum Move move, enum BattleMoveEffects effect, BattleMove *out)
+{
+    BattleEffect e = {.kind = BEFF_LIMIT, .who = BWHO_TARGET};
+    if (!E7Enabled() || out->category != BCAT_STATUS || out->target != BTARGET_SINGLE
+     || GetMoveAdditionalEffectCount(move) != 0)
+        return UNSUP_EFFECT;
+    switch (effect)
+    {
+    case EFFECT_TAUNT:
+        if (GetConfig(B_TAUNT_TURNS) < GEN_5 || B_TAUNT_TIMER != 5)
+            return UNSUP_EFFECT;
+        e.arg0 = BLIMIT_TAUNT, e.arg1 = -1, e.arg2 = B_TAUNT_TIMER - 1;
+        break;
+    case EFFECT_ENCORE:
+        if (GetConfig(B_ENCORE_TURNS) < GEN_5 || B_ENCORE_TIMER != 4)
+            return UNSUP_EFFECT;
+        e.arg0 = BLIMIT_ENCORE, e.arg1 = -1, e.arg2 = B_ENCORE_TIMER;
+        break;
+    case EFFECT_DISABLE:
+        if (B_DISABLE_TURNS < GEN_5 || B_DISABLE_TIMER != 4)
+            return UNSUP_EFFECT;
+        e.arg0 = BLIMIT_DISABLE, e.arg2 = B_DISABLE_TIMER;
+        break;
+    case EFFECT_TORMENT:
+        e.arg0 = BLIMIT_TORMENT;
+        break;
+    default:
+        return UNSUP_EFFECT;
+    }
+    PushEffect(out, e);
+    return 0;
+}
+
 // The Pokemon whose moves ResolveMove is resolving (FillEntry); NULL elsewhere.
 // Hidden Power reads its IVs, Return and Frustration its friendship.
 static EWRAM_DATA struct Pokemon *sMoveMon = NULL;
@@ -773,6 +828,14 @@ static u8 ResolveEffects(enum Move move, BattleMove *out)
     case EFFECT_FRUSTRATION:
         if (!sE1PlainHit)
             return UNSUP_EFFECT;
+        break;
+    case EFFECT_TAUNT:  // E7 (V24, generation 3), else unsupported
+    case EFFECT_ENCORE:
+    case EFFECT_DISABLE:
+    case EFFECT_TORMENT:
+        unsupported = ResolveLimitMove(move, effect, out);
+        if (unsupported)
+            return unsupported;
         break;
     case EFFECT_DOUBLE_POWER_ON_ARG_STATUS:  // Hex (V13+)
     case EFFECT_BRINE:                       // V14+
@@ -1893,6 +1956,29 @@ static BattleItem ResolveItem(u16 item, u16 species)
             x.stage.delta = 2;
             x.stage.rule = BISTG_ALWAYS;
             AddItemRecord(&it, x);
+        }
+        break;
+    // E7 (V24, generation 3; docs/b1d-e7-design.md 14.3): x1.5 Attack / Sp. Atk
+    // (CalcAttackStat, after the abilities), x1.5 Speed (GetBattlerTotalSpeedStat,
+    // after the stages and abilities, before paralysis), x1.5 Sp. Def of the holder
+    // (CalcDefenseStat, after the abilities, before the sandstorm boost); the
+    // choice lock (CancelerChoiceLock) and no status moves (CheckMoveLimitations).
+    // The 1.5 is in the code (UQ_4_12(1.5)), not the item's holdEffectParam.
+    // Gorilla Tactics, Klutz, Trick, Knock Off, Magic Room ...: FinishE7, CheckItems.
+    case HOLD_EFFECT_CHOICE_BAND:
+    case HOLD_EFFECT_CHOICE_SPECS:
+    case HOLD_EFFECT_CHOICE_SCARF:
+    case HOLD_EFFECT_ASSAULT_VEST:
+        if (E7Enabled())
+        {
+            const u8 stage = hold == HOLD_EFFECT_CHOICE_BAND ? BATTLE_MODIFIER_STAGE(BMOD_ATTACK, BCAT_PHYSICAL)
+                           : hold == HOLD_EFFECT_CHOICE_SPECS ? BATTLE_MODIFIER_STAGE(BMOD_ATTACK, BCAT_SPECIAL)
+                           : hold == HOLD_EFFECT_CHOICE_SCARF ? BATTLE_MODIFIER_STAGE(BMOD_SPEED, 0)
+                           : BATTLE_MODIFIER_STAGE(BMOD_DEFENSE, BCAT_SPECIAL) | BMODF_DEFENDER;
+            AddItemRecord(&it, ItemModifier(MODIFIER(stage, 150, 0, 0, 0, 0)));
+            AddItemRecord(&it, (BattleItemRecord){.kind = BITEM_MOVE_LIMIT,
+                                                  .arg0 = hold == HOLD_EFFECT_ASSAULT_VEST ? BIML_NO_STATUS_MOVES
+                                                                                           : BIML_CHOICE_LOCK});
         }
         break;
     default:
@@ -4294,6 +4380,276 @@ static void ExportE1Abilities(BattleRequest *r)
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// M4-B1d-b: the E7 gate (gba-gc-extension docs/b1d-e7-design.md 7). The GC
+// runs the four limits and the four items only as the reference does with
+// nothing else involved. These change that, whoever has them (both sides,
+// the bench too); with one in the battle every E7 element is built as at
+// generation 2 (strict items, strict moves: refused through those rules).
+
+// Moves that move or remove held items (MoveUsesHeldItems: Trick, Switcheroo,
+// Knock Off, Thief, Covet, Embargo, Magic Room ...); that reflect or steal the
+// limits (Magic Coat, Snatch); that call or repeat another move, which the
+// lock and the last move follow by other rules (Sleep Talk, Metronome, Mirror
+// Move, Copycat, Instruct, Assist, Me First, Nature Power); that read the move
+// the target chose (Sucker Punch, Upper Hand); that take PP (Spite, Grudge:
+// Encore ends at 0 PP); that change a Pokemon's moves (Mimic, Sketch,
+// Transform) or ability (Skill Swap, Role Play, Entrainment, Simple Beam,
+// Worry Seed, Gastro Acid, Doodle, Core Enforcer: Oblivious, Prankster ...).
+// The GC runs none of them today.
+static bool8 E7GateMove(u16 move)
+{
+    u32 i;
+    if (move == MOVE_NONE || move >= MOVES_COUNT)
+        return FALSE;
+    if (MoveUsesHeldItems(move))
+        return TRUE;
+    switch (GetMoveEffect(move))
+    {
+    case EFFECT_MAGIC_COAT:
+    case EFFECT_SNATCH:
+    case EFFECT_SLEEP_TALK:
+    case EFFECT_METRONOME:
+    case EFFECT_MIRROR_MOVE:
+    case EFFECT_COPYCAT:
+    case EFFECT_INSTRUCT:
+    case EFFECT_ASSIST:
+    case EFFECT_ME_FIRST:
+    case EFFECT_NATURE_POWER:
+    case EFFECT_SUCKER_PUNCH:
+    case EFFECT_UPPER_HAND:
+    case EFFECT_SPITE:
+    case EFFECT_GRUDGE:
+    case EFFECT_MIMIC:
+    case EFFECT_SKETCH:
+    case EFFECT_TRANSFORM:
+    case EFFECT_SKILL_SWAP:
+    case EFFECT_ROLE_PLAY:
+    case EFFECT_ENTRAINMENT:
+    case EFFECT_OVERWRITE_ABILITY:
+    case EFFECT_GASTRO_ACID:
+    case EFFECT_DOODLE:
+        return TRUE;
+    default:
+        break;
+    }
+    for (i = 0; i < GetMoveAdditionalEffectCount(move); i++)
+    {
+        if (GetMoveAdditionalEffectById(move, i)->moveEffect == MOVE_EFFECT_CORE_ENFORCER)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// Abilities that stop or bounce the limits (Oblivious: Taunt; Aroma Veil: all
+// four on its side; Magic Bounce), make one fail on a Dark type (Prankster),
+// set Disable (Cursed Body), lock without an item (Gorilla Tactics), turn the
+// item off (Klutz), repeat a move (Dancer), take PP (Pressure), or copy or
+// change abilities (Trace, Receiver, Power of Alchemy, Imposter, Mummy,
+// Lingering Aroma, Wandering Spirit, Neutralizing Gas).
+static bool8 E7GateAbility(u16 ability)
+{
+    switch (ability)
+    {
+    case ABILITY_OBLIVIOUS:
+    case ABILITY_AROMA_VEIL:
+    case ABILITY_MAGIC_BOUNCE:
+    case ABILITY_PRANKSTER:
+    case ABILITY_CURSED_BODY:
+    case ABILITY_GORILLA_TACTICS:
+    case ABILITY_KLUTZ:
+    case ABILITY_DANCER:
+    case ABILITY_PRESSURE:
+    case ABILITY_TRACE:
+    case ABILITY_RECEIVER:
+    case ABILITY_POWER_OF_ALCHEMY:
+    case ABILITY_IMPOSTER:
+    case ABILITY_MUMMY:
+    case ABILITY_LINGERING_AROMA:
+    case ABILITY_WANDERING_SPIRIT:
+    case ABILITY_NEUTRALIZING_GAS:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+static bool8 HasLimitEffect(const BattleMove *m)
+{
+    u32 i;
+    for (i = 0; i < m->effect_count && i < BATTLE_MAX_EFFECTS; i++)
+    {
+        if (m->effects[i].kind == BEFF_LIMIT)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static bool8 HasMoveLimitItem(const BattleItem *it)
+{
+    u32 i;
+    for (i = 0; it->cls == BICLASS_RECORDS && i < it->count && i < BATTLE_MAX_ITEM_RECORDS; i++)
+    {
+        if (it->records[i].kind == BITEM_MOVE_LIMIT)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// An E7 move or item by its id, whatever it was built as (for Rotation's state).
+static bool8 IsE7MoveId(u16 move)
+{
+    if (move == MOVE_NONE || move >= MOVES_COUNT)
+        return FALSE;
+    switch (GetMoveEffect(move))
+    {
+    case EFFECT_TAUNT:
+    case EFFECT_ENCORE:
+    case EFFECT_DISABLE:
+    case EFFECT_TORMENT:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+static bool8 IsE7ItemId(u16 item)
+{
+    if (item == ITEM_NONE || item >= ITEMS_COUNT)
+        return FALSE;
+    switch (GetItemHoldEffect(item))
+    {
+    case HOLD_EFFECT_CHOICE_BAND:
+    case HOLD_EFFECT_CHOICE_SPECS:
+    case HOLD_EFFECT_CHOICE_SCARF:
+    case HOLD_EFFECT_ASSAULT_VEST:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+static u8 E7Gate(const BattleRequest *r, u16 *by)
+{
+    u32 side, i, m;
+    for (side = 0; side < 2; side++)
+    {
+        const BattleEntry *e = side ? r->opponent : r->player;
+        const u32 count = side ? r->opponent_count : r->player_count;
+        for (i = 0; i < count; i++)
+        {
+            if (E7GateAbility(e[i].record.ability))
+            {
+                *by = e[i].record.ability;
+                return FGC_E7_OFF_ABILITY;
+            }
+            if (e[i].record.held_item != ITEM_NONE && e[i].record.held_item < ITEMS_COUNT
+             && GetItemHoldEffect(e[i].record.held_item) == HOLD_EFFECT_MENTAL_HERB)
+            {
+                *by = e[i].record.held_item;
+                return FGC_E7_OFF_ITEM;
+            }
+            for (m = 0; m < MAX_MON_MOVES; m++)
+            {
+                if (E7GateMove(e[i].record.moves[m]))
+                {
+                    *by = e[i].record.moves[m];
+                    return FGC_E7_OFF_MOVE;
+                }
+            }
+        }
+    }
+    return FGC_E7_SENT;
+}
+
+// After the rules are final, before CheckItems. With E7 in the battle and the
+// gate open: Encore's banned moves get BMF_NO_ENCORE (only when an Encore is
+// sent, so a battle without one keeps V23's bytes). Gate closed: the E7 moves
+// and items are resolved again as at generation 2; a Pokemon left with no move
+// the GC can run refuses the battle, as it would have at generation 2.
+static bool8 FinishE7(BattleRequest *r, const u8 **reason)
+{
+    u32 side, i, m;
+    bool8 used = FALSE, encore = FALSE;
+    u16 by = 0;
+    u8 state;
+    sBattle->e7State = FGC_E7_NONE;
+    sBattle->e7GateBy = 0;
+    if (ExportGeneration() < FGC_EXPORT_GENERATION_E7 || sBattle->roster < FGC_E7_MIN_VERSION)
+        return TRUE;
+    for (side = 0; side < 2; side++)
+    {
+        const BattleEntry *e = side ? r->opponent : r->player;
+        const u32 count = side ? r->opponent_count : r->player_count;
+        for (i = 0; i < count; i++)
+        {
+            if (sBattle->format == BATTLE_FORMAT_ROTATION)
+                used |= IsE7ItemId(e[i].record.held_item);
+            else
+                used |= HasMoveLimitItem(&e[i].mon.item);
+            for (m = 0; m < MAX_MON_MOVES; m++)
+            {
+                if (sBattle->format == BATTLE_FORMAT_ROTATION ? IsE7MoveId(e[i].record.moves[m])
+                                                              : HasLimitEffect(&e[i].mon.moves[m]))
+                    used = TRUE;
+                if (HasLimitEffect(&e[i].mon.moves[m]) && e[i].mon.moves[m].effects[0].arg0 == BLIMIT_ENCORE)
+                    encore = TRUE;
+            }
+        }
+    }
+    if (!used)
+        return TRUE;
+    if (sBattle->format == BATTLE_FORMAT_ROTATION)
+    {
+        sBattle->e7State = FGC_E7_OFF_ROTATION;
+        return TRUE;
+    }
+    state = E7Gate(r, &by);
+    sBattle->e7State = state;
+    sBattle->e7GateBy = by;
+    if (state == FGC_E7_SENT)
+    {
+        for (side = 0; side < 2 && encore; side++)
+        {
+            BattleEntry *e = side ? r->opponent : r->player;
+            const u32 count = side ? r->opponent_count : r->player_count;
+            for (i = 0; i < count; i++)
+                for (m = 0; m < MAX_MON_MOVES; m++)
+                {
+                    const u16 move = e[i].record.moves[m];
+                    if (move != MOVE_NONE && move < MOVES_COUNT && IsMoveEncoreBanned(move))
+                        e[i].mon.moves[m].move_flags |= BMF_NO_ENCORE;
+                }
+        }
+        return TRUE;
+    }
+    sBattle->e7Off = TRUE;
+    for (side = 0; side < 2; side++)
+    {
+        BattleEntry *e = side ? r->opponent : r->player;
+        const u32 count = side ? r->opponent_count : r->player_count;
+        for (i = 0; i < count; i++)
+        {
+            bool8 usable = FALSE;
+            if (HasMoveLimitItem(&e[i].mon.item))
+                e[i].mon.item = ResolveItem(e[i].record.held_item, SanitizeSpeciesId(e[i].record.species));
+            for (m = 0; m < MAX_MON_MOVES; m++)
+            {
+                if (HasLimitEffect(&e[i].mon.moves[m]))
+                    ResolveMove(e[i].record.moves[m], &e[i].mon.moves[m]);
+                if (e[i].mon.moves[m].unsupported == 0 && e[i].record.pp[m] > 0)
+                    usable = TRUE;
+            }
+            if (!usable)
+            {
+                *reason = side ? sText_NoOpponentMoves : sText_NoMoves;
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
+
 static bool8 IsLegacySingle(void)
 {
     return sBattle->format == BATTLE_FORMAT_SINGLE && !sBattle->roster;
@@ -4412,6 +4768,12 @@ static bool8 BuildRequest(const u8 **reason)
             Free(request);
             return FALSE;
         }
+    }
+    // M4-B1d-b: E7 once the rules are final, before the items are checked.
+    if (!FinishE7(request, reason))
+    {
+        Free(request);
+        return FALSE;
     }
     // V17: the items take part only if all of them can (else none does, said on
     // both screens); the strict rule refuses the battle instead.
@@ -5483,6 +5845,8 @@ void FrontierGcBattle_TestExport(const struct FrontierGcExportTest *test, struct
     result->built = BuildRequest(&reason);
     result->beastBoostGate = sBattle->testBeastBoost;
     result->beastBoostGateBy = sBattle->testBeastBoostBy;
+    result->e7State = sBattle->e7State;
+    result->e7GateBy = sBattle->e7GateBy;
     result->refusal = reason;
     result->itemState = sBattle->itemState;
     result->itemReason = sBattle->itemReason;
@@ -5520,6 +5884,8 @@ void FrontierGcBattle_TestExportFixture(u8 lab, u8 roster, u8 format, bool8 endu
         result->gimmickState = sBattle->gimmickState;
         result->beastBoostGate = sBattle->testBeastBoost;
         result->beastBoostGateBy = sBattle->testBeastBoostBy;
+        result->e7State = sBattle->e7State;
+        result->e7GateBy = sBattle->e7GateBy;
         result->request = AllocZeroed(sizeof(*result->request));
         if (!battle_request_decode(sBattle->request, sBattle->requestLength, result->request))
             TRY_FREE_AND_SET_NULL(result->request);

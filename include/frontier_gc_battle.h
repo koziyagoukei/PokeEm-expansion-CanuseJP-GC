@@ -31,11 +31,31 @@ void FrontierGcBattle_SetStrictItems(bool8 strict);
 //                 Boost as BABIL_KO_STAT; the four critical-hit abilities as
 //                 having no effect under RULE_NO_CRITICAL_HITS), for requests
 //                 V23 (FGC_E1_MIN_VERSION) and later
-// Requests V11-V22 and V23 at generation 1 are built exactly as before.
+//   generation 3: E7 (M4-B1d-b, docs/b1d-e7-design.md 14): Taunt, Encore,
+//                 Disable, Torment as BEFF_LIMIT, Choice Band / Specs / Scarf
+//                 and Assault Vest as their two records, for requests V24
+//                 (FGC_E7_MIN_VERSION) and later, outside Rotation, when the
+//                 battle passes the E7 gate (else as generation 2)
+// Requests V11-V22 and V23 at generation 1 are built exactly as before; V23
+// at generation 3 as at generation 2; V24 at generation 2, and V24 at
+// generation 3 without an E7 element, as V23 (the version byte apart).
 #define FGC_EXPORT_GENERATION_BASE 1
 #define FGC_EXPORT_GENERATION_E1   2
-#define FGC_EXPORT_GENERATION      FGC_EXPORT_GENERATION_E1  // what battles use
+#define FGC_EXPORT_GENERATION_E7   3
+#define FGC_EXPORT_GENERATION      FGC_EXPORT_GENERATION_E7  // what battles use
 #define FGC_E1_MIN_VERSION         BATTLE_APP_VERSION_HIT_STAT_ITEMS
+#define FGC_E7_MIN_VERSION         BATTLE_APP_VERSION_ACTION_LIMITS
+
+// M4-B1d-b: E7 in a request (FinishE7), the first reason found.
+enum FrontierGcE7
+{
+    FGC_E7_NONE,           // no E7 move or item in the battle (or not V24 at generation 3)
+    FGC_E7_SENT,           // sent as BEFF_LIMIT and the item records
+    FGC_E7_OFF_ROTATION,   // Rotation: E7 elements kept as before (the GC refuses them there)
+    FGC_E7_OFF_MOVE,       // a Pokemon knows a gate move (items, move callers, Sucker Punch ...)
+    FGC_E7_OFF_ABILITY,    // a Pokemon has a gate ability (Oblivious, Aroma Veil, Prankster ...)
+    FGC_E7_OFF_ITEM,       // a Pokemon holds a gate item (Mental Herb)
+};
 
 // Whether the battle's held items take part (V17), as the GBA shows it.
 enum FrontierGcItemState
@@ -95,6 +115,8 @@ struct FrontierGcExportResult
     BattleRequest *request;  // the request as the GC decodes it (caller frees; NULL if not built)
     u8 beastBoostGate;       // M4-B1d-0c FGC_BEAST_BOOST_*: why Beast Boost stayed UNSUPPORTED
     u16 beastBoostGateBy;    // the move or ability that closed the gate (0 otherwise)
+    u8 e7State;              // M4-B1d-b FGC_E7_*
+    u16 e7GateBy;            // the move, ability or item that closed the E7 gate (0 otherwise)
 };
 u8 FrontierGcBattle_TestMoveSupport(u8 roster, u8 format, u16 move);  // UNSUP_* reasons, 0 = supported
 u8 FrontierGcBattle_TestGimmickItem(u16 item, u16 species);          // 0, or the audited candidate's kind

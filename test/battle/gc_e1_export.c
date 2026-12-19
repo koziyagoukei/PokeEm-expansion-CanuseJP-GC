@@ -369,11 +369,13 @@ TEST("GC E1 export: the E1 moves stay unsupported before V23 and at generation 1
     Free(mon);
 }
 
+// M4-B1d-b: battles now use generation 3 (E7), which contains E1, and V24 is the
+// latest version; E1 still needs V23 (gc_e7_export.c checks generation 3 at V23).
 TEST("GC E1 export: battles use generation 2, which needs V23")
 {
-    EXPECT_EQ(FGC_EXPORT_GENERATION, FGC_EXPORT_GENERATION_E1);
+    EXPECT_GE(FGC_EXPORT_GENERATION, FGC_EXPORT_GENERATION_E1);
     EXPECT_EQ(FGC_E1_MIN_VERSION, BATTLE_APP_VERSION_HIT_STAT_ITEMS);
-    EXPECT_EQ(BATTLE_APP_VERSION_HIT_STAT_ITEMS, BATTLE_REQUEST_VERSION_LATEST);
+    EXPECT_GE(BATTLE_REQUEST_VERSION_LATEST, BATTLE_APP_VERSION_HIT_STAT_ITEMS);
 }
 
 // ----------------------------------------------------------------- Beast Boost

@@ -40,6 +40,7 @@ extern "C" {
 #define BATTLE_APP_VERSION_AFTER_MOVE_HEAL 21  // V20 + the after-move heal of the HP a move took (same layout)
 #define BATTLE_APP_VERSION_ON_HIT_ITEMS 22  // V21 + the holder's item hurting a contact attacker (same layout)
 #define BATTLE_APP_VERSION_HIT_STAT_ITEMS 23  // V22 + items raising the stages of the holder that was hit (same layout)
+#define BATTLE_APP_VERSION_ACTION_LIMITS 24  // V23 + action limits: Choice items, Assault Vest, Taunt, Encore, Disable, Torment (same layout)
 #define BATTLE_MODE_VERSION 1
 
 enum BattleFormat { BATTLE_FORMAT_SINGLE = 1, BATTLE_FORMAT_DOUBLE = 2, BATTLE_FORMAT_TRIPLE = 3, BATTLE_FORMAT_ROTATION = 4 };
@@ -152,11 +153,22 @@ enum BattleEffectKind {
     BEFF_WEATHER_HEAL = 20,     // passive, with BEFF_HEAL: in a weather of mask arg0 it heals arg1 / arg2
     // Request V16 (docs/terrain.md).
     BEFF_TERRAIN = 21,          // status move, alone: sets terrain arg0 for arg2 turns (1..15, 0 = no end)
+    // Request V24 (docs/b1d-e7-design.md 14.2).
+    BEFF_LIMIT = 22,            // status move, alone, single target: an action limit on the target (below)
     BEFF_COUNT
 };
 #define BEFF_V15_LAST BEFF_WEATHER_HEAL
 #define BEFF_V12_LAST BEFF_RECHARGE
 #define BEFF_V14_LAST BEFF_MODIFIER
+#define BEFF_V16_LAST BEFF_TERRAIN
+// V24 BEFF_LIMIT: arg0 the limit (BLIMIT_*), arg2 the timer it starts with
+// (0 for Torment: until the target leaves the field), arg1 (s8) the change of
+// the timer when the target has not acted yet this turn. Only the pairs
+// measured in the target build are valid: Taunt (-1, 4), Encore (-1, 4),
+// Disable (0, 4), Torment (0, 0). The move is a single-target status move with
+// this effect alone.
+enum BattleLimitKind { BLIMIT_NONE = 0, BLIMIT_TAUNT = 1, BLIMIT_ENCORE = 2, BLIMIT_DISABLE = 3, BLIMIT_TORMENT = 4,
+                       BLIMIT_COUNT };
 enum BattleSemiInvulnerable { BSEMI_NONE = 0, BSEMI_AIR = 1, BSEMI_UNDERGROUND = 2 };
 // Request V15 weather kinds (docs/weather.md). The GBA maps its own weather
 // to these; primal weather, fog and strong winds have no kind yet (their
@@ -214,9 +226,12 @@ enum BattleEffectTiming {
 #define BMF_DOUBLE_UNDERGROUND  (1u << 5)  // and deals double damage to it
 // V11 move flag.
 #define BMF_CONTACT             (1u << 6)  // makes contact (the game's move data); Struggle counts
+// V24 move flag.
+#define BMF_NO_ENCORE           (1u << 7)  // Encore fails on this move (IsMoveEncoreBanned)
 #define BMF_V8_MASK BMF_IGNORES_PROTECT
 #define BMF_V9_MASK 0x3fu
 #define BMF_V11_MASK 0x7fu
+#define BMF_V24_MASK 0xffu
 // Request V13: a modifier record, shared by moves (BEFF_MODIFIER in an
 // effect list) and abilities (BABIL_MODIFIER in a hook list). The record is
 // the kind byte followed by the 7-byte modifier body:
@@ -541,6 +556,8 @@ enum BattleItemKind {
     BITEM_V22_COUNT,
     // Request V23 (docs/weakness-policy.md).
     BITEM_STAGE = 7,          // the stages of a holder that was hit (`stage`)
+    // Request V24 (docs/b1d-e7-design.md 14.3).
+    BITEM_MOVE_LIMIT = 8,     // a limit on the holder's moves (arg0 = BIML_*; arg1, arg2 and flags 0)
     BITEM_COUNT
 };
 // When a BITEM_HP record acts. Each timing is one fixed point of the core's
@@ -581,6 +598,12 @@ enum BattleItemStageRule {
     BISTG_ALWAYS = 0,      // acts (and is used up) even if no stage can rise
     BISTG_NEEDS_ROOM = 1,  // acts only if the stage can rise
 };
+// V24 BITEM_MOVE_LIMIT: valid only in the four measured pairs, each the item's
+// two records in this order: Choice Band MODIFIER(ATTACK | physical, 150),
+// Choice Specs MODIFIER(ATTACK | special, 150), Choice Scarf MODIFIER(SPEED,
+// 150), each then MOVE_LIMIT(CHOICE_LOCK); Assault Vest MODIFIER(DEFENSE |
+// special | BMODF_DEFENDER, 150), then MOVE_LIMIT(NO_STATUS_MOVES).
+enum BattleItemMoveLimit { BIML_NONE = 0, BIML_CHOICE_LOCK = 1, BIML_NO_STATUS_MOVES = 2 };
 #define BIVOL_CONFUSION 0x01u   // BITEM_CURE volatile mask: confusion
 #define BIVOL_ALL BIVOL_CONFUSION
 #define BIEND_FULL_HP 1         // BITEM_ENDURE condition: the holder has full HP
@@ -665,7 +688,8 @@ typedef struct {
 #define BATTLE_REQUEST_VERSION_AFTER_MOVE_HEAL 21  // V20 + BIHP_HEAL_DEALT after a move (same layout, docs/shell-bell.md)
 #define BATTLE_REQUEST_VERSION_ON_HIT_ITEMS 22  // V21 + BIHP_DAMAGE_ATTACKER on a contact hit (same layout, docs/rocky-helmet.md)
 #define BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS 23  // V22 + BITEM_STAGE records (same layout, docs/weakness-policy.md)
-#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS
+#define BATTLE_REQUEST_VERSION_ACTION_LIMITS 24  // V23 + BEFF_LIMIT, BMF_NO_ENCORE, BITEM_MOVE_LIMIT (same layout, docs/b1d-e7-design.md 14)
+#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_ACTION_LIMITS
 #define BATTLE_REQUEST_HEADER 24
 enum StruggleRecoil { BSTRUGGLE_MAX_HP_FLOOR = 1, BSTRUGGLE_MAX_HP_NEAREST = 2 };
 #define BATTLE_MOVE_STRUGGLE 0xffffu  // logical presentation identifier

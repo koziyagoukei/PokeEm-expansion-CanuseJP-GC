@@ -50,7 +50,8 @@ const char *battle_effect_kind_name(uint8_t kind) {
     static const char *const names[] = {"none", "damage", "stat", "status", "cure", "heal", "drain",
                                         "recoil", "force_out", "pivot", "protect", "flinch", "confuse",
                                         "substitute", "charge", "recharge", "modifier", "weather",
-                                        "weather_accuracy", "weather_type", "weather_heal", "terrain"};
+                                        "weather_accuracy", "weather_type", "weather_heal", "terrain", "limit"};
+    _Static_assert(sizeof names / sizeof *names == BEFF_COUNT, "one name per effect kind");
     return kind < BEFF_COUNT ? names[kind] : "invalid";
 }
 
@@ -110,7 +111,12 @@ static bool stage_allowed(uint8_t stage, uint8_t source, uint8_t version) {
     // V17: the power of the holder's moves (where the game applies the attacker's item);
     // V20: the final chain too (GetAttackerItemsModifier, Life Orb). The other stages
     // are added with the items that need them.
-    case BMSRC_ITEM: return stage == BMOD_POWER || (v20 && stage == BMOD_FINAL);
+    // V24: the attacking stat (Choice Band, Specs), speed (Choice Scarf) and the
+    // defending stat (Assault Vest), each only in its measured pair (battle_item_valid).
+    case BMSRC_ITEM:
+        return stage == BMOD_POWER || (v20 && stage == BMOD_FINAL) ||
+               (version >= BATTLE_REQUEST_VERSION_ACTION_LIMITS &&
+                (stage == BMOD_ATTACK || stage == BMOD_SPEED || stage == BMOD_DEFENSE));
     default: return false;
     }
 }
@@ -134,6 +140,7 @@ bool battle_modifier_valid(const BattleModifier *mod, unsigned types, uint8_t so
     if (!stage_allowed(stage, source, version)) return false;
     const uint8_t allowed = BMOD_STAGE_MASK | BMOD_CATEGORY_MASK | (v15 ? BMOD_STAGE_HIGH : 0) |
                             (ability && stage != BMOD_SPEED ? BMODF_DEFENDER : 0) |
+                            (source == BMSRC_ITEM && stage == BMOD_DEFENSE ? BMODF_DEFENDER : 0) |
                             (v17 && fixed_point_stage(stage) ? BMOD_FLOORED : 0);
     if (mod->stage & ~allowed) return false;
     // A move's own category is known to the GBA; a speed record has no move.
@@ -176,9 +183,19 @@ bool battle_move_effects_valid(const BattleMove *m) {
 
 static bool weather_mask_valid(uint8_t mask) { return mask && !(mask & ~BWEATHER_ALL); }
 
+// V24: the limit and timer pairs measured in the target build (docs/b1d-e7-design.md 13.3, 14.2).
+static bool limit_valid(const BattleEffect *e) {
+    static const struct { int8_t unacted; uint8_t turns; } measured[BLIMIT_COUNT] = {
+        [BLIMIT_TAUNT] = {-1, 4}, [BLIMIT_ENCORE] = {-1, 4}, [BLIMIT_DISABLE] = {0, 4}, [BLIMIT_TORMENT] = {0, 0},
+    };
+    return e->arg0 > BLIMIT_NONE && e->arg0 < BLIMIT_COUNT && e->arg1 == measured[e->arg0].unacted &&
+           e->arg2 == measured[e->arg0].turns;
+}
+
 bool battle_move_effects_valid_for(const BattleMove *m, uint8_t version) {
     const bool v15 = version >= BATTLE_REQUEST_VERSION_WEATHER, v16 = version >= BATTLE_REQUEST_VERSION_TERRAIN;
-    if (m->effect_count > BATTLE_MAX_EFFECTS || (m->move_flags & ~BMF_V11_MASK)) return false;
+    const bool v24 = version >= BATTLE_REQUEST_VERSION_ACTION_LIMITS;
+    if (m->effect_count > BATTLE_MAX_EFFECTS || (m->move_flags & ~(v24 ? BMF_V24_MASK : BMF_V11_MASK))) return false;
     const bool damaging = m->category != BCAT_STATUS;
     if (damaging != (m->power != 0) || damaging != has_effect(m, BEFF_DAMAGE)) return false;
     // A charging move is CHARGE, then DAMAGE, then its other effects.
@@ -192,6 +209,7 @@ bool battle_move_effects_valid_for(const BattleMove *m, uint8_t version) {
         }
         if (e->kind > BEFF_V14_LAST && !v15) return false;
         if (e->kind > BEFF_V15_LAST && !v16) return false;
+        if (e->kind > BEFF_V16_LAST && !v24) return false;
         if (e->who > BWHO_USER || e->chance > 100 || (e->flags & ~(BEFL_TYPE_CHART | BEFL_TIMING_MASK))) return false;
         if (e->chance && !damaging) return false;  // chances are secondary effects of a hit
         if (!effect_timing_valid(e, damaging)) return false;
@@ -276,6 +294,11 @@ bool battle_move_effects_valid_for(const BattleMove *m, uint8_t version) {
         case BEFF_RECHARGE:
             if (e->who != BWHO_USER || !damaging || e->chance || e->arg0 || e->arg1 || e->arg2 || flags ||
                 has_effect(m, BEFF_CHARGE))
+                return false;
+            break;
+        case BEFF_LIMIT:  // V24: a single-target status move with this effect alone, a measured pair
+            if (damaging || m->effect_count != 1 || m->target != BTARGET_SINGLE || e->who != BWHO_TARGET ||
+                e->chance || e->flags || !limit_valid(e))
                 return false;
             break;
         default:
@@ -477,6 +500,7 @@ const char *battle_item_kind_name(uint8_t kind) {
     case BITEM_CURE: return "cure";
     case BITEM_ENDURE: return "endure";
     case BITEM_STAGE: return "stage";
+    case BITEM_MOVE_LIMIT: return "move_limit";
     default: return "unknown";
     }
 }
@@ -504,6 +528,9 @@ static bool item_stage_valid(const BattleItemRecord *x) {
 static bool item_record_valid(const BattleItemRecord *x, unsigned types, uint8_t version) {
     const bool v19 = version >= BATTLE_REQUEST_VERSION_CONSUMABLE_ITEMS;
     if (x->kind == BITEM_STAGE) return version >= BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS && item_stage_valid(x);
+    if (x->kind == BITEM_MOVE_LIMIT)  // V24: its pair is checked by battle_item_valid
+        return version >= BATTLE_REQUEST_VERSION_ACTION_LIMITS &&
+               (x->arg0 == BIML_CHOICE_LOCK || x->arg0 == BIML_NO_STATUS_MOVES) && !x->arg1 && !x->arg2 && !x->flags;
     // V19: BIREC_CONSUMED on the records that can use the item up; no other flag.
     const bool consumable = x->kind == BITEM_HP || x->kind == BITEM_CURE || x->kind == BITEM_ENDURE;
     if (x->flags & ~(v19 && consumable ? BIREC_CONSUMED : 0u)) return false;
@@ -545,6 +572,31 @@ static bool item_record_valid(const BattleItemRecord *x, unsigned types, uint8_t
     }
 }
 
+// V24: whether a modifier record is one of the stages only the E7 pairs may use.
+static bool e7_modifier(const BattleItemRecord *x) {
+    if (x->kind != BITEM_MODIFIER) return false;
+    const uint8_t stage = battle_modifier_stage(x->mod.stage);
+    return stage == BMOD_ATTACK || stage == BMOD_SPEED || stage == BMOD_DEFENSE;
+}
+
+// V24: the item is exactly one of the four measured pairs (docs/b1d-e7-design.md 14.3).
+static bool e7_pair_valid(const BattleItem *it) {
+    static const struct { uint8_t stage, limit; } pairs[] = {
+        {BATTLE_MODIFIER_STAGE(BMOD_ATTACK, BCAT_PHYSICAL), BIML_CHOICE_LOCK},
+        {BATTLE_MODIFIER_STAGE(BMOD_ATTACK, BCAT_SPECIAL), BIML_CHOICE_LOCK},
+        {BATTLE_MODIFIER_STAGE(BMOD_SPEED, 0), BIML_CHOICE_LOCK},
+        {BATTLE_MODIFIER_STAGE(BMOD_DEFENSE, BCAT_SPECIAL) | BMODF_DEFENDER, BIML_NO_STATUS_MOVES},
+    };
+    if (it->count != 2) return false;
+    const BattleItemRecord *m = &it->records[0], *l = &it->records[1];
+    if (m->kind != BITEM_MODIFIER || l->kind != BITEM_MOVE_LIMIT || m->flags || m->mod.percent != 150 ||
+        m->mod.pred[0].kind || m->mod.pred[0].arg || m->mod.pred[1].kind || m->mod.pred[1].arg)
+        return false;
+    for (unsigned i = 0; i < sizeof pairs / sizeof *pairs; ++i)
+        if (m->mod.stage == pairs[i].stage && l->arg0 == pairs[i].limit) return true;
+    return false;
+}
+
 // One meaning per block: the record's item, a class that fits it, and no two
 // duration records for the same weather or terrain.
 bool battle_item_valid(const BattleItem *it, uint16_t held_item, unsigned types, uint8_t version) {
@@ -559,9 +611,11 @@ bool battle_item_valid(const BattleItem *it, uint16_t held_item, unsigned types,
     if (!held_item || !it->count || it->count > BATTLE_MAX_ITEM_RECORDS) return false;
     uint8_t weather = 0, terrain = 0;
     unsigned cures = 0, endures = 0, after_move = 0, contact_hit = 0;
+    bool e7 = false;
     for (unsigned i = 0; i < it->count; ++i) {
         const BattleItemRecord *x = &it->records[i];
         if (!item_record_valid(x, types, version)) return false;
+        e7 |= x->kind == BITEM_MOVE_LIMIT || e7_modifier(x);
         if (x->kind == BITEM_STAGE && it->count != 1) return false;  // V23: the item's only record
         // V19: one cure and one endure record at most (two would contradict each other).
         if ((x->kind == BITEM_CURE && ++cures > 1) || (x->kind == BITEM_ENDURE && ++endures > 1)) return false;
@@ -576,7 +630,7 @@ bool battle_item_valid(const BattleItem *it, uint16_t held_item, unsigned types,
             *seen |= x->arg0;
         }
     }
-    return true;
+    return !e7 || e7_pair_valid(it);
 }
 
 static unsigned item_size(const BattleItem *it) {
@@ -1106,7 +1160,10 @@ uint32_t battle_request_encode(const BattleRequest *r, uint8_t *p, uint32_t capa
                             (x->kind > BEFF_V14_LAST || (x->kind == BEFF_CHARGE && x->arg2)))
                             return 0;
                         if (version < BATTLE_REQUEST_VERSION_TERRAIN && x->kind > BEFF_V15_LAST) return 0;
+                        if (version < BATTLE_REQUEST_VERSION_ACTION_LIMITS && x->kind > BEFF_V16_LAST) return 0;
                     }
+                    // V24's move flag cannot be written into an earlier request.
+                    if (version < BATTLE_REQUEST_VERSION_ACTION_LIMITS && (move->move_flags & ~BMF_V11_MASK)) return 0;
                     move_effects_encode(move, q);
                     q += move_effects_size(move);
                 }
@@ -1246,6 +1303,7 @@ bool battle_request_decode(const uint8_t *p, uint32_t length, BattleRequest *r) 
                 // move (audit P-03): V9 kinds and move flags, V10 timing.
                 if (r->version < BATTLE_REQUEST_VERSION_VOLATILES && (move->move_flags & ~BMF_V8_MASK)) return false;
                 if (r->version < BATTLE_REQUEST_VERSION_ABILITIES && (move->move_flags & ~BMF_V9_MASK)) return false;
+                if (r->version < BATTLE_REQUEST_VERSION_ACTION_LIMITS && (move->move_flags & ~BMF_V11_MASK)) return false;
                 for (unsigned k = 0; k < move->effect_count; ++k) {
                     if (r->version < BATTLE_REQUEST_VERSION_TIMING && (move->effects[k].flags & BEFL_TIMING_MASK))
                         return false;
