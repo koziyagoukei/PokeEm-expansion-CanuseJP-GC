@@ -456,7 +456,8 @@ SINGLE_BATTLE_TEST("GC E7 reference: Torment set mid-turn does not stop the chos
 }
 
 // Torment with one move: the turn after it, Struggle; Struggle becomes the
-// last move, so the move is selectable again the turn after.
+// last move, so the move is selectable again the turn after, then blocked
+// again (Torment has no end in this build).
 SINGLE_BATTLE_TEST("GC E7 reference: Torment with a single move alternates with Struggle")
 {
     static const u16 p[] = {MOVE_SCRATCH, E7_FORCED, MOVE_SCRATCH};
@@ -474,7 +475,8 @@ SINGLE_BATTLE_TEST("GC E7 reference: Torment with a single move alternates with 
         E7Dump("torment-single-move", n, B_BATTLER_0);
         static const u16 last[] = {0, MOVE_SCRATCH, MOVE_STRUGGLE, MOVE_SCRATCH};
         EXPECT_EQ(gLastMoves[B_BATTLER_0], last[n]);
-        EXPECT_EQ(E7Selectable(B_BATTLER_0), (n == 1) ? 0x0 : 0x1);
+        // Torment does not end: after the move runs again it is blocked again.
+        EXPECT_EQ(E7Selectable(B_BATTLER_0), (n == 2) ? 0x1 : 0x0);
     }
 }
 
