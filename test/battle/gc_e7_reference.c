@@ -195,7 +195,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Taunt blocked by Oblivious / Aroma Veil, no
 // (the encored slot pays the PP), 3 turns in all.
 SINGLE_BATTLE_TEST("GC E7 reference: Encore before the target acts (replaces the chosen move, 3 turns)")
 {
-    static const u16 p[] = {MOVE_CELEBRATE, MOVE_SCRATCH, E7_FORCED, E7_FORCED, MOVE_SCRATCH};
+    static const u16 p[] = {MOVE_CELEBRATE, MOVE_SCRATCH, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_CELEBRATE, MOVE_ENCORE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
     u32 n = 0;
     PARAMETRIZE { n = 2; }
@@ -222,7 +222,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore before the target acts (replaces the
 // Encore after the target moved: 4 on the timer, 3 forced turns.
 SINGLE_BATTLE_TEST("GC E7 reference: Encore after the target acted (4 on the timer)")
 {
-    static const u16 p[] = {MOVE_CELEBRATE, E7_FORCED, E7_FORCED, E7_FORCED, MOVE_SCRATCH};
+    static const u16 p[] = {MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_ENCORE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
     u32 n = 0;
     PARAMETRIZE { n = 1; }
@@ -258,7 +258,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore and PP (ends at 0 PP, fails on 0 PP 
     } WHEN {
         TURN { MOVE(player, MOVE_SCRATCH); MOVE(opponent, MOVE_ENCORE); }
         if (n == 2)
-            TURN { FORCED_MOVE(player); MOVE(opponent, MOVE_CELEBRATE); }
+            TURN { MOVE(player, MOVE_SCRATCH); MOVE(opponent, MOVE_CELEBRATE); }
     } THEN {
         E7Dump("encore-pp", n, B_BATTLER_0);
         EXPECT_EQ((u32)player->volatiles.encoredMove, n == 1 ? MOVE_SCRATCH : MOVE_NONE);
@@ -401,17 +401,22 @@ SINGLE_BATTLE_TEST("GC E7 reference: Disable fails (no last move / 0 PP / alread
 
 // =================================================================== Torment
 
-// Torment: 3 on the timer in every case (this build's B_TORMENT_TIMER), the
-// last move that ran cannot be selected, and it ends at the end of the third turn.
-SINGLE_BATTLE_TEST("GC E7 reference: Torment lasts 3 turns and blocks the last move")
+// Torment (measured, this build): the Torment move runs `settorment`
+// (Cmd_settorment), which sets the flag only and no timer; B_TORMENT_TIMER (3)
+// is used only by the `trysettorment` script command, not by the move. So the
+// end-of-turn Torment handler never ends it: Torment lasts until the Pokemon
+// leaves the field, and the last move that ran stays unselectable each turn.
+SINGLE_BATTLE_TEST("GC E7 reference: Torment from the move has no timer and lasts until a switch")
 {
-    static const u16 p[] = {MOVE_SCRATCH, MOVE_CELEBRATE, MOVE_SCRATCH, MOVE_SCRATCH};
-    static const u16 o[] = {MOVE_TORMENT, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
+    static const u16 p[] = {MOVE_SCRATCH, MOVE_CELEBRATE, MOVE_SCRATCH, MOVE_CELEBRATE, MOVE_SCRATCH, MOVE_CELEBRATE};
+    static const u16 o[] = {MOVE_TORMENT, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
     u32 n = 0;
     PARAMETRIZE { n = 1; }
     PARAMETRIZE { n = 2; }
     PARAMETRIZE { n = 3; }
     PARAMETRIZE { n = 4; }
+    PARAMETRIZE { n = 5; }
+    PARAMETRIZE { n = 6; }
     GIVEN {
         ASSUME(GetMoveEffect(MOVE_TORMENT) == EFFECT_TORMENT);
         ASSUME(B_TORMENT_TIMER == 3);
@@ -421,11 +426,10 @@ SINGLE_BATTLE_TEST("GC E7 reference: Torment lasts 3 turns and blocks the last m
         E7_RUN(n, p, o);
     } THEN {
         E7Dump("torment-timer", n, B_BATTLER_0);
-        static const u8 timer[] = {0, 2, 1, 0, 0};
-        static const u8 sel[] = {0, 0x2, 0x1, 0x3, 0x3};
-        EXPECT_EQ((u32)player->volatiles.tormentTimer, timer[n]);
-        EXPECT_EQ((u32)player->volatiles.torment, n <= 2);
-        EXPECT_EQ(E7Selectable(B_BATTLER_0), sel[n]);
+        EXPECT_EQ((u32)player->volatiles.tormentTimer, 0);
+        EXPECT_EQ((u32)player->volatiles.torment, 1);
+        // Odd turns end on Scratch (slot 0 blocked), even turns on Celebrate.
+        EXPECT_EQ(E7Selectable(B_BATTLER_0), (n & 1) ? 0x2 : 0x1);
     }
 }
 
@@ -446,7 +450,8 @@ SINGLE_BATTLE_TEST("GC E7 reference: Torment set mid-turn does not stop the chos
     } THEN {
         E7Dump("torment-midturn", 2, B_BATTLER_0);
         EXPECT_EQ(player->pp[0], GetMovePP(MOVE_SCRATCH) - 2);
-        EXPECT_EQ((u32)player->volatiles.tormentTimer, 2);
+        EXPECT_EQ((u32)player->volatiles.torment, 1);
+        EXPECT_EQ((u32)player->volatiles.tormentTimer, 0);
     }
 }
 
@@ -600,7 +605,8 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock on a move with no PP left gives
 
 // Choice + Taunt / Disable / Torment on the locked move: Struggle; when the
 // limit ends the lock is still there (Disable: back to the locked move; Torment:
-// Struggle became the last move, so the locked move is selectable again).
+// Struggle became the last move, so the locked move is selectable again, and
+// Torment does not end, so the two alternate).
 SINGLE_BATTLE_TEST("GC E7 reference: Choice lock combined with Taunt, Disable, Torment")
 {
     u32 limit = 0, n = 0;
@@ -616,9 +622,10 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock combined with Taunt, Disable, T
         u16 locked = limit == 0 ? MOVE_CELEBRATE : MOVE_SCRATCH;
         u16 limiter = limit == 0 ? MOVE_TAUNT : limit == 1 ? MOVE_DISABLE : MOVE_TORMENT;
         // Expected selection per turn: Taunt 4 turns (after acting): Struggle on 2..4, locked move on 5.
-        // Disable 4: Struggle on 2..4, locked move on 5. Torment 3: Struggle on 2, locked move on 3, ...
+        // Disable 4: Struggle on 2..4, locked move on 5. Torment (measured: no end
+        // until a switch in this build): Struggle and the locked move alternate.
         static const u16 tauntScript[] = {0, E7_FORCED, E7_FORCED, E7_FORCED, 0};
-        static const u16 tormentScript[] = {0, E7_FORCED, 0, 0, 0};
+        static const u16 tormentScript[] = {0, E7_FORCED, 0, E7_FORCED, 0};
         for (u32 k = 0; k < n; k++)
         {
             u16 a = (limit == 2) ? tormentScript[k] : tauntScript[k];
@@ -653,7 +660,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Choice lock combined with Encore")
         {
             TURN { MOVE(player, MOVE_SCRATCH); MOVE(opponent, MOVE_ENCORE); }
             if (n == 2)
-                TURN { FORCED_MOVE(player); MOVE(opponent, MOVE_CELEBRATE); }
+                TURN { MOVE(player, MOVE_SCRATCH); MOVE(opponent, MOVE_CELEBRATE); }
         }
     } THEN {
         E7Dump("choice+encore", n, B_BATTLER_0);
@@ -698,7 +705,7 @@ DOUBLE_BATTLE_TEST("GC E7 reference: Choice lock in a Double battle")
     } WHEN {
         TURN { MOVE(playerLeft, MOVE_SCRATCH, target: opponentLeft); MOVE(playerRight, MOVE_SCRATCH, target: opponentLeft);
                MOVE(opponentLeft, MOVE_CELEBRATE); MOVE(opponentRight, MOVE_CELEBRATE); }
-        TURN { MOVE(playerLeft, MOVE_EMBER, allowed: FALSE); MOVE(playerLeft, MOVE_SCRATCH, target: opponentRight);
+        TURN { MOVE(playerLeft, MOVE_EMBER, target: opponentLeft, allowed: FALSE); MOVE(playerLeft, MOVE_SCRATCH, target: opponentRight);
                MOVE(playerRight, MOVE_CELEBRATE); MOVE(opponentLeft, MOVE_CELEBRATE); MOVE(opponentRight, MOVE_CELEBRATE); }
     } THEN {
         E7Dump("choice-double-left", 2, B_BATTLER_0);
@@ -842,9 +849,10 @@ SINGLE_BATTLE_TEST("GC E7 reference: Assault Vest Sp. Def modifier (special only
     GIVEN {
         PLAYER(SPECIES_WOBBUFFET) { Level(50); Attack(100); SpAttack(100); Speed(2); Moves(move); }
         OPPONENT(SPECIES_WOBBUFFET) { Level(50); Defense(101); SpDefense(101); MaxHP(999); HP(999); Speed(1);
-                                      Item(item); Ability(ABILITY_TELEPATHY); Moves(MOVE_CELEBRATE); }
+                                      Item(item); Ability(ABILITY_TELEPATHY); Moves(MOVE_SCRATCH); }
     } WHEN {
-        TURN { MOVE(player, move, ROLL, criticalHit: FALSE); MOVE(opponent, MOVE_CELEBRATE); }
+        // The vest holder cannot select a status move, so it uses Scratch (after the player).
+        TURN { MOVE(player, move, ROLL, criticalHit: FALSE); MOVE(opponent, MOVE_SCRATCH); }
     } SCENE {
         HP_BAR(opponent, captureDamage: &results[i].damage);
     } THEN {
@@ -890,7 +898,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Assault Vest combined with Encore")
 // until its own end of turn.
 SINGLE_BATTLE_TEST("GC E7 reference: Encore + Disable on the encored move")
 {
-    static const u16 p[] = {MOVE_SCRATCH, E7_FORCED, E7_FORCED, E7_FORCED, MOVE_CELEBRATE};
+    static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, E7_FORCED, E7_FORCED, MOVE_CELEBRATE};
     static const u16 o[] = {MOVE_ENCORE, MOVE_DISABLE, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
     u32 n = 0;
     PARAMETRIZE { n = 1; }
@@ -911,7 +919,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore + Disable on the encored move")
 // Encore + Taunt on an encored status move: Struggle until one of them ends.
 SINGLE_BATTLE_TEST("GC E7 reference: Encore + Taunt on an encored status move")
 {
-    static const u16 p[] = {MOVE_CELEBRATE, E7_FORCED, E7_FORCED, E7_FORCED, MOVE_SCRATCH};
+    static const u16 p[] = {MOVE_CELEBRATE, MOVE_CELEBRATE, E7_FORCED, E7_FORCED, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_ENCORE, MOVE_TAUNT, MOVE_CELEBRATE, MOVE_CELEBRATE, MOVE_CELEBRATE};
     u32 n = 0;
     PARAMETRIZE { n = 1; }
@@ -932,7 +940,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore + Taunt on an encored status move")
 // Taunt set first, then Encore on a damaging move (status moves were already out).
 SINGLE_BATTLE_TEST("GC E7 reference: Taunt then Encore on a damaging move")
 {
-    static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, E7_FORCED};
+    static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, MOVE_SCRATCH};
     static const u16 o[] = {MOVE_TAUNT, MOVE_ENCORE, MOVE_CELEBRATE};
     u32 n = 0;
     PARAMETRIZE { n = 1; }
@@ -951,7 +959,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Taunt then Encore on a damaging move")
 // The encored move runs out of PP mid-Encore: the end of that turn ends Encore.
 SINGLE_BATTLE_TEST("GC E7 reference: Encore ends when the encored move runs out of PP")
 {
-    static const u16 p[] = {MOVE_SCRATCH, E7_FORCED, MOVE_CELEBRATE};
+    static const u16 p[] = {MOVE_SCRATCH, MOVE_SCRATCH, MOVE_CELEBRATE};
     static const u16 o[] = {MOVE_ENCORE, MOVE_CELEBRATE, MOVE_CELEBRATE};
     u32 n = 0;
     PARAMETRIZE { n = 1; }
@@ -982,7 +990,7 @@ SINGLE_BATTLE_TEST("GC E7 reference: Encore during a recharge turn")
         TURN { MOVE(player, MOVE_HYPER_BEAM); MOVE(opponent, MOVE_CELEBRATE); }
         TURN { SKIP_TURN(player); MOVE(opponent, MOVE_ENCORE); }
         if (n == 3)
-            TURN { FORCED_MOVE(player); MOVE(opponent, MOVE_CELEBRATE); }
+            TURN { MOVE(player, MOVE_HYPER_BEAM); MOVE(opponent, MOVE_CELEBRATE); }
     } THEN {
         E7Dump("encore-recharge", n, B_BATTLER_0);
     }
