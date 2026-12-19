@@ -16,8 +16,9 @@
 //   E7N_CASE id=N kind=dmg slot=S expect=D     first hit of the player's lead (100% roll)
 //   E7N_CASE id=N kind=seq plan=PO.PO.. p=pp0,pp1,pp2,pp3,mask,atk,def o=...
 //       each turn: P = the player's action, O = the foe's: a move slot, or F
-//       (Fight, the game picks: Encore's move or Struggle). After the last
-//       turn, for each lead: PP left, the slots it may select
+//       (Fight, the game picks: Struggle). An encored Pokemon still selects
+//       its move (the encored one), as in gc_e7_reference.c. After the last
+//       turn, for each lead: PP left (0 for an empty slot), the slots it may select
 //       (CheckMoveLimitations), Attack and Defense stages.
 //   E7N_CASE id=N kind=refuse                  the strict GC refuses the battle at the start
 // Everyone is Snorlax with Immunity (which the GC runs), 999 HP, level 50.
@@ -25,7 +26,8 @@
 #define ROLL WITH_RNG(RNG_DAMAGE_MODIFIER, 0)
 #define STAGE(mon, stat) ((s32)(mon)->statStages[stat] - DEFAULT_STAT_STAGE)
 #define HEX_BYTES 100
-#define E7F 0xF  // Fight: the game picks
+#define E7F 0xF  // Fight: the game picks (Struggle)
+#define PP(mon, k) ((mon)->moves[k] != MOVE_NONE ? (mon)->pp[k] : 0)
 
 static u32 Selectable(enum BattlerId b)
 {
@@ -68,10 +70,10 @@ static const struct E7Seq sSeq[] = {
      {0, 0, 0, 0, 0}, {0, 1, 1, 1, 1}},
     // Encore before the target acts: its Tackle is replaced by Harden.
     {7107, 3, {ITEM_NONE, 100, {MOVE_ENCORE, MOVE_SCRATCH}}, {ITEM_NONE, 1, {MOVE_HARDEN, MOVE_TACKLE}},
-     {1, 0, 1}, {0, 1, E7F}},
+     {1, 0, 1}, {0, 1, 0}},
     // Encore after the target acted.
     {7108, 4, {ITEM_NONE, 1, {MOVE_ENCORE, MOVE_SCRATCH}}, {ITEM_NONE, 100, {MOVE_HARDEN, MOVE_TACKLE}},
-     {1, 0, 1, 1}, {0, 0, E7F, E7F}},
+     {1, 0, 1, 1}, {0, 0, 0, 0}},
     // Disable: the last move (Harden) cannot be selected; Tackle runs.
     {7109, 4, {ITEM_NONE, 100, {MOVE_DISABLE, MOVE_SCRATCH}}, {ITEM_NONE, 1, {MOVE_HARDEN, MOVE_TACKLE}},
      {1, 0, 1, 1}, {0, 1, 1, 1}},
@@ -88,7 +90,7 @@ static const struct E7Seq sSeq[] = {
      {0, E7F}, {0, 1}},
     // Encore on a Choice-locked Pokemon (the lock and the encore name the same move).
     {7114, 3, {ITEM_CHOICE_SCARF, 1, {MOVE_SCRATCH, MOVE_HARDEN}}, {ITEM_NONE, 100, {MOVE_ENCORE, MOVE_TACKLE}},
-     {1, 1, E7F}, {1, 0, 1}},
+     {1, 1, 1}, {1, 0, 1}},
     // Assault Vest beside Disable: Scratch disabled, Growl blocked by the vest: Struggle.
     {7115, 2, {ITEM_ASSAULT_VEST, 100, {MOVE_SCRATCH, MOVE_GROWL}}, {ITEM_NONE, 1, {MOVE_TACKLE, MOVE_DISABLE}},
      {0, E7F}, {1, 0}},
@@ -130,9 +132,9 @@ SINGLE_BATTLE_TEST("GC E7 native: action limits")
         }
         plan[n] = '\0';
         Test_MgbaPrintf("E7N_CASE id=%d kind=seq plan=%s p=%d,%d,%d,%d,%d,%d,%d o=%d,%d,%d,%d,%d,%d,%d", s->id, plan,
-                        player->pp[0], player->pp[1], player->pp[2], player->pp[3], Selectable(B_BATTLER_0),
-                        STAGE(player, STAT_ATK), STAGE(player, STAT_DEF), opponent->pp[0], opponent->pp[1],
-                        opponent->pp[2], opponent->pp[3], Selectable(B_BATTLER_1), STAGE(opponent, STAT_ATK),
+                        PP(player, 0), PP(player, 1), PP(player, 2), PP(player, 3), Selectable(B_BATTLER_0),
+                        STAGE(player, STAT_ATK), STAGE(player, STAT_DEF), PP(opponent, 0), PP(opponent, 1),
+                        PP(opponent, 2), PP(opponent, 3), Selectable(B_BATTLER_1), STAGE(opponent, STAT_ATK),
                         STAGE(opponent, STAT_DEF));
     }
 }
@@ -161,7 +163,7 @@ SINGLE_BATTLE_TEST("GC E7 native: damage items", s16 damage)
         PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Level(50); Item(sDmg[c].item); Attack(100); SpAttack(100);
                                   Speed(100); Moves(sDmg[c].move); }
         OPPONENT(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Level(50); Item(sDmg[c].foeItem); Defense(100);
-                                    SpDefense(100); MaxHP(999); HP(999); Speed(1); Moves(MOVE_HARDEN); }
+                                    SpDefense(100); MaxHP(999); HP(999); Speed(1); Moves(MOVE_TACKLE); }
     } WHEN {
         TURN { MOVE(player, sDmg[c].move, ROLL, criticalHit: FALSE); }
     } SCENE {
@@ -259,7 +261,7 @@ TEST("GC E7 native: the requests of the cases")
     for (u32 i = 0; i < ARRAY_COUNT(sDmg); i++)
     {
         const u16 user[MAX_MON_MOVES] = {sDmg[i].move};
-        const u16 foe[MAX_MON_MOVES] = {MOVE_HARDEN};
+        const u16 foe[MAX_MON_MOVES] = {MOVE_TACKLE};  // not a status move: the Vest holder may use it
         BuildMon(&mons[0], sDmg[i].item, user, 0, 100, 0, 100, 0, 100);
         BuildMon(&mons[1], sDmg[i].foeItem, foe, 999, 0, 100, 0, 100, 1);
         PrintRequest(sDmg[i].id, mons, 1, BATTLE_FORMAT_SINGLE);
