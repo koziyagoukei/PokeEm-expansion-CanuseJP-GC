@@ -165,7 +165,9 @@ SINGLE_BATTLE_TEST("GC E7 native: damage items", s16 damage)
         OPPONENT(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Level(50); Item(sDmg[c].foeItem); Defense(100);
                                     SpDefense(100); MaxHP(999); HP(999); Speed(1); Moves(MOVE_TACKLE); }
     } WHEN {
-        TURN { MOVE(player, sDmg[c].move, ROLL, criticalHit: FALSE); }
+        // The foe's move is named: an unnamed one is Celebrate, which an
+        // Assault Vest holder cannot select.
+        TURN { MOVE(player, sDmg[c].move, ROLL, criticalHit: FALSE); MOVE(opponent, MOVE_TACKLE); }
     } SCENE {
         HP_BAR(opponent, captureDamage: &results[i].damage);
     } THEN {
