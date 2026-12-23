@@ -10,7 +10,7 @@
 // command screen offers each lead, read the way the game reads it:
 //   E7LREF lab=L n=N side=S sel=M struggle=0|1 pp=a,b,c,d choiced=C taunt=T
 //          enc=move/timer dis=move/timer torment=0|1 party=I last=L
-// sel is the bit mask of the selectable slots (CheckMoveLimitations,
+// sel is the bit mask of the selectable slots (decimal: Test_MgbaPrintf has no %x) (CheckMoveLimitations,
 // MOVE_LIMITATIONS_ALL; an empty slot is never selectable), struggle is 1
 // when no slot is. The GC's PH8 LIMITS line of the same turn must show the
 // same mask, Struggle and PP. An empty slot's PP prints 0 (Expansion keeps
@@ -119,7 +119,7 @@ static void Dump(u32 lab, u32 n, u32 side, enum BattlerId b)
     u32 pp[MAX_MON_MOVES];
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
         pp[i] = m->moves[i] == MOVE_NONE ? 0 : m->pp[i];
-    Test_MgbaPrintf("E7LREF lab=%d n=%d side=%d sel=%x struggle=%d pp=%d,%d,%d,%d choiced=%d taunt=%d enc=%d/%d "
+    Test_MgbaPrintf("E7LREF lab=%d n=%d side=%d sel=%d struggle=%d pp=%d,%d,%d,%d choiced=%d taunt=%d enc=%d/%d "
                     "dis=%d/%d torment=%d party=%d last=%d",
                     lab, n, side, sel, sel == 0, pp[0], pp[1], pp[2], pp[3], gBattleStruct->choicedMove[b],
                     m->volatiles.tauntTimer, m->volatiles.encoredMove, m->volatiles.encoreTimer,
