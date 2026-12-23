@@ -58,7 +58,7 @@ struct FrontierGcBattle
     u8 format, count, fieldCount;
     u8 roster; // zero for the legacy app, otherwise the roster app version
     bool8 endurance; // debug: V9 fixtures against weak foes for long battles
-    u8 lab;          // debug: ability lab fixture (1..), 0 otherwise
+    u16 lab;         // debug: ability lab fixture (1..), 0 otherwise (M4-B1d-c: past 255)
     bool8 gen5Weather; // debug lab: the Gen 5 weather rules instead of this build's (V15)
     bool8 gen7Terrain; // debug lab: the Gen 7 terrain boost (x1.5) instead of this build's (V16)
     bool8 strictItems; // V17: refuse to start rather than normalise items (RULE_STRICT_ITEMS)
@@ -101,7 +101,7 @@ static EWRAM_DATA u16 sPendingTrainer = 0;
 static EWRAM_DATA u8 sPendingFormat = 0;
 static EWRAM_DATA u8 sPendingRoster = 0;
 static EWRAM_DATA bool8 sPendingEndurance = FALSE;
-static EWRAM_DATA u8 sPendingLab = 0;
+static EWRAM_DATA u16 sPendingLab = 0;
 static EWRAM_DATA bool8 sPendingStrictItems = FALSE;
 static EWRAM_DATA u8 sItemRefusal[64] = {0};  // a strict item refusal (outlives the battle data)
 enum
@@ -3623,6 +3623,95 @@ static const struct LabFixture sLabFixtures[] = {
     [249] = {BATTLE_FORMAT_SINGLE, 1, FALSE, {  // set 605 in V22: the same
         {LMI(NONE, AMBIPOM, 0, 50, 100, 0)},
         {LMI(NONE, SNORLAX, 0, 50, 100, 0, MOVE_TACKLE)}}, BATTLE_APP_VERSION_ON_HIT_ITEMS, 0},
+    // M4-B1d-c: the E7 Labs (gba-gc-extension docs/b1d-e7-design.md 18): request V24,
+    // exporter generation 3. Everyone is Snorlax (Immunity, which the GC runs)
+    // unless named; stats in sLabE1. A Single Lab whose foe knows one move is
+    // played to a written plan (docs/verification/e7-lab-expected.json), so
+    // the same turns run in this build's battle engine (gc_e7_lab_reference.c).
+#define E7_LAB(fmt, n, strict_, items_, ...) {.format = BATTLE_FORMAT_##fmt, .count = n, .strict = strict_, \
+    .version = BATTLE_APP_VERSION_ACTION_LIMITS, .strictItems = items_, .mons = {__VA_ARGS__}}
+#define E7M(item, ...) LMIP(item, SNORLAX, 0, 50, 100, 0, 0, __VA_ARGS__)
+#define E7MP(item, pp, ...) LMIP(item, SNORLAX, 0, 50, 100, 0, pp, __VA_ARGS__)
+    // The eight elements, Single, strict (abilities, moves, items).
+    [250] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Choice Band: Scratch x1.5, then locked (Growl dimmed)
+        {E7M(CHOICE_BAND, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(NONE, MOVE_TACKLE)}),
+    [251] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Choice Specs: Water Gun x1.5, then locked
+        {E7M(CHOICE_SPECS, MOVE_WATER_GUN, MOVE_GROWL)}, {E7M(NONE, MOVE_TACKLE)}),
+    [252] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Choice Scarf: Speed 60 x1.5 = 90 outruns 80, then locked
+        {E7M(CHOICE_SCARF, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(NONE, MOVE_TACKLE)}),
+    [253] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Assault Vest: Growl never selectable; the foe's Water Gun on Sp. Def x1.5
+        {E7M(ASSAULT_VEST, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_WATER_GUN)}),
+    [254] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Taunt before the player acts: its Growl fails, then dimmed 2 turns
+        {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_TAUNT)}),
+    [255] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Encore before the player acts: its Scratch replaced by Growl
+        {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_ENCORE)}),
+    [256] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Disable before the player acts: its Growl fails, then dimmed
+        {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_DISABLE)}),
+    [257] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Torment: Growl and Scratch by turns, until it leaves
+        {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_TORMENT)}),
+    // The nine combinations of M4-B1d-a.
+    [258] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Choice + Taunt: locked on Growl, taunted: Struggle
+        {E7M(CHOICE_BAND, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_TAUNT)}),
+    [259] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Choice + Disable: the locked move disabled: Struggle
+        {E7M(CHOICE_BAND, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(NONE, MOVE_DISABLE)}),
+    [260] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Choice + Encore: the lock and the encore on the same move
+        {E7M(CHOICE_SCARF, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(NONE, MOVE_ENCORE)}),
+    [261] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Choice + Torment: the locked move every other turn, Struggle between
+        {E7M(CHOICE_BAND, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(NONE, MOVE_TORMENT)}),
+    [262] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Encore + Disable on the foe's only move: Struggle
+        {E7M(NONE, MOVE_ENCORE, MOVE_DISABLE, MOVE_SCRATCH)}, {E7M(NONE, MOVE_GROWL)}),
+    [263] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Encore + Taunt on the foe's only (status) move: Struggle
+        {E7M(NONE, MOVE_ENCORE, MOVE_TAUNT, MOVE_SCRATCH)}, {E7M(NONE, MOVE_GROWL)}),
+    [264] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Encore while the move runs out of PP (2 PP): Encore ends, Struggle
+        {E7M(NONE, MOVE_ENCORE, MOVE_SCRATCH)}, {E7MP(NONE, 2, MOVE_GROWL)}),
+    [265] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Assault Vest with status moves only: Struggle from the first turn
+        {E7M(ASSAULT_VEST, MOVE_GROWL, MOVE_HARDEN)}, {E7M(NONE, MOVE_TACKLE)}),
+    [266] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Assault Vest + Encore
+        {E7M(ASSAULT_VEST, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(NONE, MOVE_ENCORE)}),
+    // Leaving the field clears the limits.
+    [267] = E7_LAB(SINGLE, 2, TRUE, TRUE,  // the Choice lock ends when Roar takes the holder out
+        {E7M(CHOICE_BAND, MOVE_SCRATCH, MOVE_GROWL), E7M(NONE, MOVE_SCRATCH)},
+        {E7M(NONE, MOVE_ROAR), E7M(NONE, MOVE_TACKLE)}),
+    [268] = E7_LAB(SINGLE, 2, TRUE, TRUE,  // Taunt ends when the player switches out (the foe's 1 PP: once)
+        {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH), E7M(NONE, MOVE_SCRATCH)},
+        {E7MP(NONE, 1, MOVE_TAUNT), E7M(NONE, MOVE_TACKLE)}),
+    // Double and Triple: several commands in a row (the GC's AI picks the foes' targets).
+    [269] = E7_LAB(DOUBLE, 2, TRUE, TRUE,
+        {E7M(CHOICE_BAND, MOVE_SCRATCH, MOVE_GROWL), E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)},
+        {E7M(NONE, MOVE_TAUNT), E7M(NONE, MOVE_ENCORE)}),
+    [270] = E7_LAB(TRIPLE, 3, TRUE, TRUE,
+        {E7M(CHOICE_SPECS, MOVE_WATER_GUN, MOVE_GROWL), E7M(NONE, MOVE_GROWL, MOVE_SCRATCH),
+         E7M(ASSAULT_VEST, MOVE_SCRATCH, MOVE_GROWL)},
+        {E7M(NONE, MOVE_TAUNT), E7M(NONE, MOVE_DISABLE), E7M(NONE, MOVE_TORMENT)}),
+    // The gate, Rotation, older versions and refusals.
+    [271] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Oblivious on the foe closes the gate: Taunt not simulated, strict refuses
+        {E7M(NONE, MOVE_TAUNT, MOVE_SCRATCH)}, {LMI(NONE, SLOWPOKE, 0, 50, 100, 0, MOVE_TACKLE)}),
+    [272] = E7_LAB(SINGLE, 1, FALSE, FALSE,  // the same, not strict: Taunt cannot be chosen
+        {E7M(NONE, MOVE_TAUNT, MOVE_SCRATCH)}, {LMI(NONE, SLOWPOKE, 0, 50, 100, 0, MOVE_TACKLE)}),
+    [273] = E7_LAB(ROTATION, 3, TRUE, TRUE,  // Rotation: E7 never sent; strict refuses
+        {E7M(NONE, MOVE_TAUNT, MOVE_SCRATCH), E7M(NONE, MOVE_SCRATCH), E7M(NONE, MOVE_SCRATCH)},
+        {E7M(NONE, MOVE_TACKLE), E7M(NONE, MOVE_TACKLE), E7M(NONE, MOVE_TACKLE)}),
+    [274] = E7_LAB(ROTATION, 3, FALSE, FALSE,  // the same, not strict: Taunt cannot be chosen
+        {E7M(NONE, MOVE_TAUNT, MOVE_SCRATCH), E7M(NONE, MOVE_SCRATCH), E7M(NONE, MOVE_SCRATCH)},
+        {E7M(NONE, MOVE_TACKLE), E7M(NONE, MOVE_TACKLE), E7M(NONE, MOVE_TACKLE)}),
+    [275] = {BATTLE_FORMAT_SINGLE, 1, TRUE, {  // V23 with Choice Band, strict items: refused on the GBA
+        {E7M(CHOICE_BAND, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(NONE, MOVE_TACKLE)}}, E1_LAB_VERSION, 0,
+        BWEATHER_NONE, 0, FALSE, BTERRAIN_NONE, 0, FALSE, TRUE},
+    [276] = E7_LAB(SINGLE, 1, FALSE, FALSE,  // only Taunt behind a closed gate: no move the GC runs, refused on the GBA
+        {E7M(NONE, MOVE_TAUNT)}, {LMI(NONE, SLOWPOKE, 0, 50, 100, 0, MOVE_TACKLE)}),
+    [277] = E7_LAB(SINGLE, 1, FALSE, FALSE,  // Mental Herb on the foe closes the gate: the Band is not run, no lock
+        {E7M(CHOICE_BAND, MOVE_SCRATCH, MOVE_GROWL)}, {E7M(MENTAL_HERB, MOVE_TACKLE)}),
+    // Battle Frontier sets strict since E7 (CreateFacilityMon, sLabE1) against the coverage count's foe.
+    [278] = E7_LAB(SINGLE, 1, TRUE, TRUE, {E7M(NONE, MOVE_NONE)}, {E7M(NONE, MOVE_TACKLE)}),  // set 491: Choice Band
+    [279] = E7_LAB(SINGLE, 1, TRUE, TRUE, {E7M(NONE, MOVE_NONE)}, {E7M(NONE, MOVE_TACKLE)}),  // set 180: Choice Specs
+    [280] = E7_LAB(SINGLE, 1, TRUE, TRUE, {E7M(NONE, MOVE_NONE)}, {E7M(NONE, MOVE_TACKLE)}),  // set 418: Choice Scarf
+    [281] = E7_LAB(SINGLE, 1, TRUE, TRUE, {E7M(NONE, MOVE_NONE)}, {E7M(NONE, MOVE_TACKLE)}),  // set 279: Assault Vest
+    [282] = E7_LAB(SINGLE, 1, TRUE, TRUE, {E7M(NONE, MOVE_NONE)}, {E7M(NONE, MOVE_TACKLE)}),  // set 316: Taunt
+    [283] = E7_LAB(SINGLE, 1, TRUE, TRUE, {E7M(NONE, MOVE_NONE)}, {E7M(NONE, MOVE_TACKLE)}),  // set 426: Encore
+    [284] = E7_LAB(SINGLE, 1, TRUE, TRUE, {E7M(NONE, MOVE_NONE)}, {E7M(NONE, MOVE_TACKLE)}),  // set 25: Disable
+#undef E7_LAB
+#undef E7M
+#undef E7MP
 };
 #undef LM
 #undef LMC
@@ -3630,7 +3719,9 @@ static const struct LabFixture sLabFixtures[] = {
 #undef LMIP
 #undef E1_LAB_VERSION
 #define LAB_FIXTURE_COUNT (ARRAY_COUNT(sLabFixtures) - 1)
-#define LAB_BATTLE_ID(fixture) (0x4C414200u | (fixture))  // "LAB" + fixture: the GC's seed
+// "LAB" + fixture: the GC's seed. M4-B1d-c: Labs past 255 (the E7 Labs, L250 on)
+// go on counting from the same base (0x4C414300 = L256), so L01-L255 keep their ids.
+#define LAB_BATTLE_ID(fixture) (0x4C414200u + (fixture))
 
 // M4-B1d-0d: what the E1 Labs (L194 on) need and a LabMon cannot say. The
 // table is read only for those Labs; L01-L193 are built as before.
@@ -3720,6 +3811,56 @@ static const struct LabE1 sLabE1[] = {
     [247 - LAB_E1_FIRST] = {0, {{{SET(159)}}}},
     [248 - LAB_E1_FIRST] = {0, {{{SET(159)}}}},
     [249 - LAB_E1_FIRST] = {0, {{{SET(605)}}}},
+    // M4-B1d-c: the E7 Labs. 999 HP: no knockout in the planned turns (the
+    // plan ends with a forfeit); Attack, Defense, Sp. Atk, Sp. Def 100. The
+    // player at Speed 100 and the foe at 50 unless named.
+#define E7S(speed) ST(999, 100, 100, 100, 100, speed)
+#define E7P E7S(100)
+#define E7F E7S(50)
+#define E7_PAIR {{{E7P}}, {{E7F}}}
+#define E7_SLOW {{{E7S(50)}}, {{E7S(100)}}}  // the foe moves first
+#define SET_FOE ST(150, 100, 100, 100, 100, 50)               // a set's foe: the battle ends
+    [250 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [251 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [252 - LAB_E1_FIRST] = {0, {{{E7S(60)}}, {{E7S(80)}}}},
+    [253 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [254 - LAB_E1_FIRST] = {0, E7_SLOW},
+    [255 - LAB_E1_FIRST] = {0, E7_SLOW},
+    [256 - LAB_E1_FIRST] = {0, E7_SLOW},
+    [257 - LAB_E1_FIRST] = {0, E7_SLOW},
+    [258 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [259 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [260 - LAB_E1_FIRST] = {0, E7_SLOW},
+    [261 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [262 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [263 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [264 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [265 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [266 - LAB_E1_FIRST] = {0, E7_SLOW},
+    [267 - LAB_E1_FIRST] = {0, {{{E7P}, {E7P}}, {{E7F}, {E7F}}}},
+    [268 - LAB_E1_FIRST] = {0, {{{E7S(50)}, {E7S(50)}}, {{E7S(100)}, {E7F}}}},
+    [269 - LAB_E1_FIRST] = {0, {{{E7P}, {E7S(90)}}, {{E7F}, {E7S(40)}}}},
+    [270 - LAB_E1_FIRST] = {0, {{{E7P}, {E7S(90)}, {E7S(80)}}, {{E7F}, {E7S(40)}, {E7S(30)}}}},
+    [271 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [272 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [273 - LAB_E1_FIRST] = {0, {{{E7P}, {E7P}, {E7P}}, {{E7F}, {E7F}, {E7F}}}},
+    [274 - LAB_E1_FIRST] = {0, {{{E7P}, {E7P}, {E7P}}, {{E7F}, {E7F}, {E7F}}}},
+    [275 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [276 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [277 - LAB_E1_FIRST] = {0, E7_PAIR},
+    [278 - LAB_E1_FIRST] = {0, {{{SET(491)}}, {{SET_FOE}}}},
+    [279 - LAB_E1_FIRST] = {0, {{{SET(180)}}, {{SET_FOE}}}},
+    [280 - LAB_E1_FIRST] = {0, {{{SET(418)}}, {{SET_FOE}}}},
+    [281 - LAB_E1_FIRST] = {0, {{{SET(279)}}, {{SET_FOE}}}},
+    [282 - LAB_E1_FIRST] = {0, {{{SET(316)}}, {{SET_FOE}}}},
+    [283 - LAB_E1_FIRST] = {0, {{{SET(426)}}, {{SET_FOE}}}},
+    [284 - LAB_E1_FIRST] = {0, {{{SET(25)}}, {{SET_FOE}}}},
+#undef E7S
+#undef E7P
+#undef E7F
+#undef E7_PAIR
+#undef E7_SLOW
+#undef SET_FOE
 };
 #undef ST
 #undef IV
@@ -3733,9 +3874,9 @@ static const struct LabE1 sLabE1[] = {
 #undef PARTNER
 #undef BEAST
 STATIC_ASSERT(LAB_E1_FIRST + ARRAY_COUNT(sLabE1) - 1 == LAB_FIXTURE_COUNT, LabE1CoversTheE1Labs);
-STATIC_ASSERT(LAB_FIXTURE_COUNT <= 0xFF, LabBattleIdHoldsTheLab);
+STATIC_ASSERT(LAB_FIXTURE_COUNT < 0x1000, LabBattleIdHoldsTheLab);
 
-static const struct LabE1 *LabE1Of(u8 lab)
+static const struct LabE1 *LabE1Of(u16 lab)
 {
     return lab >= LAB_E1_FIRST && lab - LAB_E1_FIRST < ARRAY_COUNT(sLabE1) ? &sLabE1[lab - LAB_E1_FIRST] : NULL;
 }
@@ -5864,7 +6005,7 @@ void FrontierGcBattle_TestExport(const struct FrontierGcExportTest *test, struct
 // A Lab fixture (lab 1..) or a debug fixture (lab 0: roster, format,
 // endurance and trainer as FrontierGcBattle_Start sets them), built as Init
 // builds it for the GC.
-void FrontierGcBattle_TestExportFixture(u8 lab, u8 roster, u8 format, bool8 endurance, u16 trainer,
+void FrontierGcBattle_TestExportFixture(u16 lab, u8 roster, u8 format, bool8 endurance, u16 trainer,
                                         struct FrontierGcExportResult *result)
 {
     const u8 *reason = NULL;
@@ -5893,7 +6034,7 @@ void FrontierGcBattle_TestExportFixture(u8 lab, u8 roster, u8 format, bool8 endu
     }
 }
 
-u8 FrontierGcBattle_TestLabCount(void)
+u16 FrontierGcBattle_TestLabCount(void)
 {
     return LAB_FIXTURE_COUNT;
 }

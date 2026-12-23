@@ -183,7 +183,7 @@ TEST("GC E1 Lab export: fixtures L194-L249 (Hidden Power, Return, Frustration, B
     enum { CAPACITY = BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES) };
     struct FrontierGcExportResult r;
     u32 lab;
-    EXPECT_EQ(FrontierGcBattle_TestLabCount(), LAST_E1_LAB);
+    EXPECT_GE(FrontierGcBattle_TestLabCount(), LAST_E1_LAB);  // M4-B1d-c adds L250-
     for (lab = FIRST_E1_LAB; lab <= LAST_E1_LAB; lab++)
         PARAMETRIZE_LABEL("L%d", lab) {}
     lab = FIRST_E1_LAB + gFunctionTestRunnerState->runParameter;

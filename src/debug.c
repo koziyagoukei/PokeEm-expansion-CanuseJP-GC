@@ -909,6 +909,49 @@ static const struct DebugMenuOption sDebugMenu_Actions_GcE1Lab[] =
 };
 STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcE1Lab) - 1 <= DEBUG_MAX_MENU_ITEMS, DebugGcE1LabMenuFits);
 
+// M4-B1d-c: L250-L284 (E7: Choice items, Assault Vest, Taunt, Encore, Disable,
+// Torment, their combinations, the gate, Rotation, refusals, Frontier sets).
+static const struct DebugMenuOption sDebugMenu_Actions_GcE7Lab[] =
+{
+    { COMPOUND_STRING("{ENG}L250 Choice Band"), DebugAction_GcAbilityLab, (const void *)250 },
+    { COMPOUND_STRING("{ENG}L251 Choice Specs"), DebugAction_GcAbilityLab, (const void *)251 },
+    { COMPOUND_STRING("{ENG}L252 Choice Scarf"), DebugAction_GcAbilityLab, (const void *)252 },
+    { COMPOUND_STRING("{ENG}L253 Assault Vest"), DebugAction_GcAbilityLab, (const void *)253 },
+    { COMPOUND_STRING("{ENG}L254 Taunt"), DebugAction_GcAbilityLab, (const void *)254 },
+    { COMPOUND_STRING("{ENG}L255 Encore"), DebugAction_GcAbilityLab, (const void *)255 },
+    { COMPOUND_STRING("{ENG}L256 Disable"), DebugAction_GcAbilityLab, (const void *)256 },
+    { COMPOUND_STRING("{ENG}L257 Torment"), DebugAction_GcAbilityLab, (const void *)257 },
+    { COMPOUND_STRING("{ENG}L258 Band + Taunt"), DebugAction_GcAbilityLab, (const void *)258 },
+    { COMPOUND_STRING("{ENG}L259 Band + Disable"), DebugAction_GcAbilityLab, (const void *)259 },
+    { COMPOUND_STRING("{ENG}L260 Scarf + Encore"), DebugAction_GcAbilityLab, (const void *)260 },
+    { COMPOUND_STRING("{ENG}L261 Band + Torment"), DebugAction_GcAbilityLab, (const void *)261 },
+    { COMPOUND_STRING("{ENG}L262 Encore + Disable"), DebugAction_GcAbilityLab, (const void *)262 },
+    { COMPOUND_STRING("{ENG}L263 Encore + Taunt"), DebugAction_GcAbilityLab, (const void *)263 },
+    { COMPOUND_STRING("{ENG}L264 Encore PP out"), DebugAction_GcAbilityLab, (const void *)264 },
+    { COMPOUND_STRING("{ENG}L265 Vest status only"), DebugAction_GcAbilityLab, (const void *)265 },
+    { COMPOUND_STRING("{ENG}L266 Vest + Encore"), DebugAction_GcAbilityLab, (const void *)266 },
+    { COMPOUND_STRING("{ENG}L267 Band then Roar"), DebugAction_GcAbilityLab, (const void *)267 },
+    { COMPOUND_STRING("{ENG}L268 Taunt then Roar"), DebugAction_GcAbilityLab, (const void *)268 },
+    { COMPOUND_STRING("{ENG}L269 Double limits"), DebugAction_GcAbilityLab, (const void *)269 },
+    { COMPOUND_STRING("{ENG}L270 Triple limits"), DebugAction_GcAbilityLab, (const void *)270 },
+    { COMPOUND_STRING("{ENG}L271 Gate strict"), DebugAction_GcAbilityLab, (const void *)271 },
+    { COMPOUND_STRING("{ENG}L272 Gate loose"), DebugAction_GcAbilityLab, (const void *)272 },
+    { COMPOUND_STRING("{ENG}L273 Rotation strict"), DebugAction_GcAbilityLab, (const void *)273 },
+    { COMPOUND_STRING("{ENG}L274 Rotation loose"), DebugAction_GcAbilityLab, (const void *)274 },
+    { COMPOUND_STRING("{ENG}L275 V23 Band strict"), DebugAction_GcAbilityLab, (const void *)275 },
+    { COMPOUND_STRING("{ENG}L276 Gate no move"), DebugAction_GcAbilityLab, (const void *)276 },
+    { COMPOUND_STRING("{ENG}L277 Mental Herb loose"), DebugAction_GcAbilityLab, (const void *)277 },
+    { COMPOUND_STRING("{ENG}L278 Set 491 Band"), DebugAction_GcAbilityLab, (const void *)278 },
+    { COMPOUND_STRING("{ENG}L279 Set 180 Specs"), DebugAction_GcAbilityLab, (const void *)279 },
+    { COMPOUND_STRING("{ENG}L280 Set 418 Scarf"), DebugAction_GcAbilityLab, (const void *)280 },
+    { COMPOUND_STRING("{ENG}L281 Set 279 Vest"), DebugAction_GcAbilityLab, (const void *)281 },
+    { COMPOUND_STRING("{ENG}L282 Set 316 Taunt"), DebugAction_GcAbilityLab, (const void *)282 },
+    { COMPOUND_STRING("{ENG}L283 Set 426 Encore"), DebugAction_GcAbilityLab, (const void *)283 },
+    { COMPOUND_STRING("{ENG}L284 Set 25 Disable"), DebugAction_GcAbilityLab, (const void *)284 },
+    { NULL }
+};
+STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcE7Lab) - 1 <= DEBUG_MAX_MENU_ITEMS, DebugGcE7LabMenuFits);
+
 static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
 {
     { COMPOUND_STRING("{JPN}マップワープへ とぶ{ENG}..."), DebugAction_Selection_Init, &sWarpSelection },
@@ -926,6 +969,7 @@ static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
     { COMPOUND_STRING("{JPN}しゅぞくランダムを ためす"), DebugAction_Selection_Init, &sSpeciesGeneratorSelection },
     { COMPOUND_STRING("{JPN}どうぐランダムを ためす"), DebugAction_Selection_Init, &sItemGeneratorSelection },
     { COMPOUND_STRING("{JPN}ミツルチュートリアル"),    DebugAction_ExecuteScript, Debug_EventScript_WallyTutorial },
+    { COMPOUND_STRING("{ENG}GC E7 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcE7Lab },
     { COMPOUND_STRING("{ENG}GC E1 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcE1Lab },
     { COMPOUND_STRING("{ENG}GC V23 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcV23Lab },
     { COMPOUND_STRING("{ENG}GC V20-V22 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcV20Lab },

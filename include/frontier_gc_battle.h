@@ -121,9 +121,9 @@ struct FrontierGcExportResult
 u8 FrontierGcBattle_TestMoveSupport(u8 roster, u8 format, u16 move);  // UNSUP_* reasons, 0 = supported
 u8 FrontierGcBattle_TestGimmickItem(u16 item, u16 species);          // 0, or the audited candidate's kind
 void FrontierGcBattle_TestExport(const struct FrontierGcExportTest *test, struct FrontierGcExportResult *result);
-void FrontierGcBattle_TestExportFixture(u8 lab, u8 roster, u8 format, bool8 endurance, u16 trainer,
+void FrontierGcBattle_TestExportFixture(u16 lab, u8 roster, u8 format, bool8 endurance, u16 trainer,
                                         struct FrontierGcExportResult *result);
-u8 FrontierGcBattle_TestLabCount(void);
+u16 FrontierGcBattle_TestLabCount(void);
 void FrontierGcBattle_TestResolveAbility(u8 roster, u16 ability, BattleAbility *out);
 void FrontierGcBattle_TestSetLegacyExport(bool8 legacy);  // TRUE: as M4-B1a (no move flags, no gimmick items)
 // M4-B1d-0c: build with another exporter generation (0 = FGC_EXPORT_GENERATION), for
