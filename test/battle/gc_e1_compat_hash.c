@@ -165,7 +165,7 @@ TEST("GC E1 compat hash: every Frontier set, V11 to V23")
     EXPECT_EQ(sets, HASH_CHUNK);
 }
 
-static u32 HashFixture(u8 lab, u8 roster, u8 format, bool8 endurance, u8 generation, u8 *built)
+static u32 HashFixture(u16 lab, u8 roster, u8 format, bool8 endurance, u8 generation, u8 *built)
 {
     struct FrontierGcExportResult r;
 #ifdef FGC_HAS_EXPORT_GENERATION

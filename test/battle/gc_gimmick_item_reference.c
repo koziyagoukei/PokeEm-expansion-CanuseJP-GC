@@ -736,7 +736,7 @@ static u32 Crc32(const u8 *data, u32 length)
 
 // The request as the GC receives it, with the battle id (random outside the
 // Lab) set to 0; 0 if none was built.
-static u32 FixtureHash(u8 lab, u8 roster, u8 format, bool8 endurance, bool8 legacy, struct FrontierGcExportResult *out)
+static u32 FixtureHash(u16 lab, u8 roster, u8 format, bool8 endurance, bool8 legacy, struct FrontierGcExportResult *out)
 {
     enum { CAPACITY = BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES) };
     u8 *bytes = AllocZeroed(CAPACITY);

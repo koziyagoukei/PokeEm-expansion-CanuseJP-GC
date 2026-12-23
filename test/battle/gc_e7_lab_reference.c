@@ -132,7 +132,7 @@ SINGLE_BATTLE_TEST("GC E7 Lab reference: the Single Labs' command screens turn b
     u32 c = 0, n = 0;
     for (u32 k = 0; k < ARRAY_COUNT(sCases); k++)
         for (u32 t = 1; t <= sCases[k].turns; t++)
-            PARAMETRIZE_LABEL("L%d n=%d", sCases[k].lab, t) { c = k; n = t; }
+            PARAMETRIZE { c = k; n = t; }
     const struct E7LabCase *x = &sCases[c];
     GIVEN {
         PLAYER(SPECIES_SNORLAX) { GiveMon(&x->player[0]); }
