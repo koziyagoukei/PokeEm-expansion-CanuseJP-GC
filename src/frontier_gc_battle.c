@@ -639,6 +639,14 @@ static EWRAM_DATA bool8 sTestLegacyExport = FALSE;
 // core already runs in place of what it does not: no new record, no GC change.
 #if TESTING
 static EWRAM_DATA u8 sTestExportGeneration = 0;  // 0: FGC_EXPORT_GENERATION
+// M4-B1f base audit: a test export starts from a fixed environment. The
+// environment comes from the overworld (BattleSetup_GetEnvironmentId: the map
+// type and the tile under the player), which earlier tests in the same run
+// leave behind, so the request CRC of one test depended on the tests before
+// it (byte 20: BUILDING in the full run, PLAIN alone). The GC core never reads
+// the environment. PLAIN is what a test run alone and the Dolphin Labs give.
+static EWRAM_DATA bool8 sTestFixedEnvironment = FALSE;
+#define TEST_ENVIRONMENT BATTLE_ENVIRONMENT_PLAIN
 #endif
 
 // Battles use FGC_EXPORT_GENERATION. Only an E1 debug Lab (M4-B1d-0d, sLabE1)
@@ -4997,7 +5005,11 @@ static bool8 Init(const u8 **reason)
         sBattle->count = sLabFixtures[sBattle->lab].count;
     sBattle->policy = IsLegacySingle() ? sPendingPolicy : RESULT_POLICY_DISPLAY_ONLY;
     sBattle->trainerId = sPendingTrainer;
+#if TESTING
+    sBattle->environment = sTestFixedEnvironment ? TEST_ENVIRONMENT : BattleSetup_GetEnvironmentId();
+#else
     sBattle->environment = BattleSetup_GetEnvironmentId();
+#endif
     sBattle->screen = SCREEN_PREPARE;
     if (BuildRequest(reason))
         return TRUE;
@@ -6016,7 +6028,9 @@ void FrontierGcBattle_TestExportFixture(u16 lab, u8 roster, u8 format, bool8 end
     sPendingRoster = lab ? (sLabFixtures[lab].version ? sLabFixtures[lab].version : BATTLE_APP_VERSION_ABILITY_HOOKS) : roster;
     sPendingEndurance = endurance;
     sPendingLab = lab;
+    sTestFixedEnvironment = TRUE;
     result->built = Init(&reason);
+    sTestFixedEnvironment = FALSE;
     result->refusal = reason;
     if (result->built)
     {
