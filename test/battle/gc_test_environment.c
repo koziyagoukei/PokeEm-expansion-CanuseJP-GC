@@ -52,6 +52,9 @@ static bool32 SameButEnvironment(u16 lab, u8 roster, u8 format, bool8 endurance,
     if (fromMap->environment != BATTLE_ENVIRONMENT_BUILDING || fixed->environment != BATTLE_ENVIRONMENT_PLAIN)
         return FALSE;
     fromMap->environment = fixed->environment;
+    // A debug fixture (lab 0) draws its battle id (Random32), a Lab does not.
+    if (lab == 0)
+        fromMap->battle_id = fixed->battle_id;
     return memcmp(fromMap, fixed, sizeof(*fixed)) == 0;
 }
 
