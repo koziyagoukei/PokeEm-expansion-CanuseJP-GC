@@ -130,6 +130,7 @@ void FrontierGcBattle_TestSetLegacyExport(bool8 legacy);  // TRUE: as M4-B1a (no
 // TestExport, TestExportFixture and TestMoveSupport alike; tests set it back to 0.
 #define FGC_HAS_EXPORT_GENERATION 1
 void FrontierGcBattle_TestSetExportGeneration(u8 generation);
+void FrontierGcBattle_TestSetMapEnvironment(bool8 fromMap);  // TRUE: a fixture export takes the map's environment
 // M4-B1d-0c: the move as FillEntry resolves it for `mon` (E1 reads its IVs and friendship).
 void FrontierGcBattle_TestResolveMonMove(u8 roster, u8 format, struct Pokemon *mon, u16 move, BattleMove *out);
 #endif

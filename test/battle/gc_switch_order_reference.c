@@ -58,8 +58,14 @@ SINGLE_BATTLE_TEST("GC switch order reference: both switch in one turn, two Inti
         ABILITY_POPUP(player, ABILITY_INTIMIDATE);
         ABILITY_POPUP(opponent, ABILITY_INTIMIDATE);
     } THEN {
+        // Each switch runs to its end (entry ability included) before the
+        // next: the player's Intimidate lowers the opponent's Wobbuffet, which
+        // then leaves (its stages go with it); the opponent's Gyarados comes in
+        // and lowers the player's Gyarados. Measured on the device: 5 vs 6.
+        Test_MgbaPrintf("ORDREF intimidate player=%d opponent=%d", player->statStages[STAT_ATK],
+                        opponent->statStages[STAT_ATK]);
         EXPECT_EQ(player->statStages[STAT_ATK], DEFAULT_STAT_STAGE - 1);
-        EXPECT_EQ(opponent->statStages[STAT_ATK], DEFAULT_STAT_STAGE - 1);
+        EXPECT_EQ(opponent->statStages[STAT_ATK], DEFAULT_STAT_STAGE);
     }
 }
 

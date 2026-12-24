@@ -12,19 +12,47 @@
 // tests before it leave behind. Before the fix, byte 20 of every Lab request
 // was BUILDING in the full make check and PLAIN when the Lab tests ran alone.
 
-static bool32 ExportLab(u16 lab, u8 mapType, BattleRequest *out)
+static bool32 ExportFixture(u16 lab, u8 roster, u8 format, bool8 endurance, u8 mapType, BattleRequest *out)
 {
     struct FrontierGcExportResult r;
     u8 savedType = gMapHeader.mapType;
     bool32 ok;
     gMapHeader.mapType = mapType;
-    FrontierGcBattle_TestExportFixture(lab, 0, 0, FALSE, TRAINER_CALVIN_1, &r);
+    FrontierGcBattle_TestExportFixture(lab, roster, format, endurance, TRAINER_CALVIN_1, &r);
     gMapHeader.mapType = savedType;
     ok = r.built && r.request != NULL;
     if (ok)
         memcpy(out, r.request, sizeof(*out));
     TRY_FREE_AND_SET_NULL(r.request);
     return ok;
+}
+
+static bool32 ExportLab(u16 lab, u8 mapType, BattleRequest *out)
+{
+    return ExportFixture(lab, 0, 0, FALSE, mapType, out);
+}
+
+// Exports one fixture with the map's environment (indoor) and with the fixed
+// one: TRUE if both or neither built and, when built, they differ only there.
+static bool32 SameButEnvironment(u16 lab, u8 roster, u8 format, bool8 endurance,
+                                 BattleRequest *fromMap, BattleRequest *fixed, u32 *built)
+{
+    bool32 a, b;
+    memset(fromMap, 0, sizeof(*fromMap));
+    memset(fixed, 0, sizeof(*fixed));
+    FrontierGcBattle_TestSetMapEnvironment(TRUE);
+    a = ExportFixture(lab, roster, format, endurance, MAP_TYPE_INDOOR, fromMap);
+    FrontierGcBattle_TestSetMapEnvironment(FALSE);
+    b = ExportFixture(lab, roster, format, endurance, MAP_TYPE_INDOOR, fixed);
+    if (a != b)
+        return FALSE;
+    if (!a)
+        return TRUE;
+    (*built)++;
+    if (fromMap->environment != BATTLE_ENVIRONMENT_BUILDING || fixed->environment != BATTLE_ENVIRONMENT_PLAIN)
+        return FALSE;
+    fromMap->environment = fixed->environment;
+    return memcmp(fromMap, fixed, sizeof(*fixed)) == 0;
 }
 
 TEST("GC test export: a Lab request does not depend on the map the tests leave behind")
@@ -55,4 +83,31 @@ TEST("GC test export: a Lab request does not depend on the map the tests leave b
     Test_MgbaPrintf("ENVFIX labs=%d environment=%d", compared, BATTLE_ENVIRONMENT_PLAIN);
     Free(indoor);
     Free(route);
+}
+
+// The fixed environment changes nothing else: every Lab fixture and every
+// debug fixture (V11 to V24, every format, with and without endurance),
+// exported with the map's environment (indoor, as the full make check left it)
+// and with the fixed one, gives the same request apart from the environment.
+TEST("GC test export: the fixed environment changes only the environment of every fixture request")
+{
+    static const u8 formats[] = {BATTLE_FORMAT_SINGLE, BATTLE_FORMAT_DOUBLE, BATTLE_FORMAT_TRIPLE, BATTLE_FORMAT_ROTATION};
+    BattleRequest *fromMap = AllocZeroed(sizeof(*fromMap));
+    BattleRequest *fixed = AllocZeroed(sizeof(*fixed));
+    u32 lab, v, f, e, labs = 0, labsBuilt = 0, fixtures = 0, fixturesBuilt = 0, differ = 0;
+    for (lab = 1; lab <= FrontierGcBattle_TestLabCount(); lab++, labs++)
+        if (!SameButEnvironment(lab, 0, 0, FALSE, fromMap, fixed, &labsBuilt))
+            differ++;
+    for (v = BATTLE_APP_VERSION_ABILITIES; v <= BATTLE_APP_VERSION_ACTION_LIMITS; v++)
+        for (f = 0; f < ARRAY_COUNT(formats); f++)
+            for (e = 0; e < 2; e++, fixtures++)
+                if (!SameButEnvironment(0, v, formats[f], e, fromMap, fixed, &fixturesBuilt))
+                    differ++;
+    Test_MgbaPrintf("ENVFIX fixtures labs=%d built=%d debug=%d built=%d differ=%d",
+                    labs, labsBuilt, fixtures, fixturesBuilt, differ);
+    EXPECT_EQ(differ, 0);
+    EXPECT_GT(labsBuilt, 200);
+    EXPECT_GT(fixturesBuilt, 50);
+    Free(fromMap);
+    Free(fixed);
 }
