@@ -4,7 +4,9 @@
 // M4-B1f-0 measurements for the same-turn switch mismatch (gba-gc-extension
 // docs/b1f-e8-design.md 3, the GC side: tools/switch_order_probe.c). In this
 // build SetActionsAndBattlersTurnOrder puts the switches first in battler
-// order and does not sort two switches by Speed; replacements after faints
+// order. In a Single that is the whole order (with three or four switches in a
+// Double the later ones are sorted by Speed after each action:
+// gc_switch_order_v25_reference.c, M4-B1g); replacements after faints
 // enter together and their entry abilities run in Speed order
 // (battle_switch_in.c). Each case prints ORDREF lines (the weather left,
 // which shows whose entry ability came last); the voluntary cases also state
