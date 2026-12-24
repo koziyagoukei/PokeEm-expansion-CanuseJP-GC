@@ -31,7 +31,7 @@ SINGLE_BATTLE_TEST("GC E8 Z1 Rest: Chesto and Lum Berry wake the user at once")
         TURN { MOVE(player, MOVE_CELEBRATE); }
     } SCENE {
         ANIMATION(ANIM_TYPE_MOVE, MOVE_REST, player);
-        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_EFFECT, player);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, player);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
     } THEN {
         Test_MgbaPrintf("E8ROW Z1 item=%d hp=%d status=%d left=%d", item, player->hp, player->status1, player->item);
@@ -74,7 +74,7 @@ SINGLE_BATTLE_TEST("GC E8 Z2 Rest: replaces any other status, the toxic counter 
         PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(320); Status1(status); Moves(MOVE_REST); }
         OPPONENT(SPECIES_WYNAUT) { Moves(MOVE_CELEBRATE); }
     } WHEN {
-        TURN { MOVE(player, MOVE_REST); }
+        TURN { MOVE(player, MOVE_REST, WITH_RNG(RNG_PARALYSIS, FALSE)); }
     } SCENE {
         ANIMATION(ANIM_TYPE_MOVE, MOVE_REST, player);
         HP_BAR(player, hp: 320);
@@ -271,6 +271,25 @@ SINGLE_BATTLE_TEST("GC E8 Z10 Sleep Talk: under Torment")
     }
 }
 
+// Tormented after an ordinary move: that move is not called either.
+SINGLE_BATTLE_TEST("GC E8 Z10 Sleep Talk: does not call the move Torment forbids")
+{
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Speed(100); Moves(MOVE_SCRATCH, MOVE_SLEEP_TALK, MOVE_GROWL, MOVE_FLY); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(10); HP(500); MaxHP(500); Moves(MOVE_TORMENT, MOVE_SPORE, MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_GROWL); MOVE(opponent, MOVE_TORMENT); }
+        TURN { MOVE(player, MOVE_SCRATCH); MOVE(opponent, MOVE_SPORE, WITH_RNG(RNG_SLEEP_TURNS, 4)); }
+        TURN { MOVE(player, MOVE_SLEEP_TALK); MOVE(opponent, MOVE_CELEBRATE); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_SLEEP_TALK, player);
+        NOT ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_GROWL, player);
+    } THEN {
+        Test_MgbaPrintf("E8ROW Z10 tormented last=%d res=%d sel=%d", gLastMoves[0], gLastResultingMoves[0], Selectable(0));
+    }
+}
+
 SINGLE_BATTLE_TEST("GC E8 Z10 Sleep Talk: Taunt stops it, chosen before or after")
 {
     GIVEN {
@@ -444,6 +463,28 @@ DOUBLE_BATTLE_TEST("GC E8 Z13 Sleep Talk: a called spread move hits both, a self
     }
 }
 
+// A called recharge move: the next turn is lost to the recharge. Measured:
+// whether the sleep counter goes down on it.
+SINGLE_BATTLE_TEST("GC E8 Z13 Sleep Talk: a called recharge move")
+{
+    u32 turns = 0;
+    PARAMETRIZE { turns = 1; }
+    PARAMETRIZE { turns = 2; }
+    PARAMETRIZE { turns = 3; }
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Speed(100); Status1(SLP(4)); Moves(MOVE_SLEEP_TALK, MOVE_HYPER_BEAM); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(10); HP(900); MaxHP(900); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(player, MOVE_SLEEP_TALK); }
+        if (turns >= 2) TURN { SKIP_TURN(player); }
+        if (turns >= 3) TURN { MOVE(player, MOVE_SLEEP_TALK); }
+    } THEN {
+        Test_MgbaPrintf("E8ROW Z13 recharge turns=%d status=%d foe=%d pp=%d,%d", turns, player->status1, opponent->hp, player->pp[0], player->pp[1]);
+        EXPECT(opponent->hp < 900);
+        EXPECT_EQ(player->pp[1], 5);
+    }
+}
+
 SINGLE_BATTLE_TEST("GC E8 Z14 Sleep Talk: the called hit meets the items as usual")
 {
     enum Item userItem = ITEM_NONE, foeItem = ITEM_NONE;
@@ -522,7 +563,7 @@ SINGLE_BATTLE_TEST("GC E8 N4 random numbers: Rest always lasts the same")
 {
     PASSES_RANDOMLY(100, 100);
     GIVEN {
-        PLAYER(SPECIES_WOBBUFFET) { HP(1); MaxHP(400); Moves(MOVE_REST, MOVE_SWORDS_DANCE); }
+        PLAYER(SPECIES_WOBBUFFET) { HP(1); MaxHP(400); Speed(100); Moves(MOVE_REST, MOVE_SWORDS_DANCE); }
         OPPONENT(SPECIES_WYNAUT) { Speed(1); Moves(MOVE_CELEBRATE, MOVE_SPLASH, MOVE_GROWL); }
     } WHEN {
         TURN { MOVE(player, MOVE_REST); }
@@ -537,21 +578,36 @@ SINGLE_BATTLE_TEST("GC E8 N4 random numbers: Rest always lasts the same")
     }
 }
 
-// N5: each callable slot is as likely (50 seeds: approximate).
-SINGLE_BATTLE_TEST("GC E8 N5 random numbers: Sleep Talk calls each of its moves equally often")
+// N5: each callable slot is as likely. Sleep Talk draws with an untagged
+// Random(), so the test counts the called move over fixed seeds: 64 battles
+// with 1, 2 and 3 callable moves. The bounds are 4 standard deviations wide.
+#define N5_SEEDS 64
+SINGLE_BATTLE_TEST("GC E8 N5 random numbers: Sleep Talk calls each of its moves equally often", u32 called)
 {
-    u32 n = 0;
-    PARAMETRIZE { n = 1; }
-    PARAMETRIZE { n = 2; }
-    PARAMETRIZE { n = 3; }
-    PASSES_RANDOMLY(1, n);
+    u32 n = 0, seed = 0;
+    for (u32 k = 0; k < 3 * N5_SEEDS; k++)
+        PARAMETRIZE { n = 1 + k / N5_SEEDS; seed = 0x1234 + 977 * k; }
     GIVEN {
+        RNGSeed(LocalRandomSeed(seed));
         PLAYER(SPECIES_WOBBUFFET) { Status1(SLP(4)); Moves(MOVE_SLEEP_TALK, n > 2 ? MOVE_LEER : MOVE_FLY, n > 1 ? MOVE_GROWL : MOVE_DIG, MOVE_SWORDS_DANCE); }
         OPPONENT(SPECIES_WYNAUT) { Moves(MOVE_CELEBRATE); }
     } WHEN {
         TURN { MOVE(player, MOVE_SLEEP_TALK); }
-    } SCENE {
-        ANIMATION(ANIM_TYPE_MOVE, MOVE_SWORDS_DANCE, player);
+    } THEN {
+        results[i].called = gLastResultingMoves[0];
+    } FINALLY {
+        u32 count[3][3] = {{0}};
+        for (u32 k = 0; k < 3 * N5_SEEDS; k++)
+        {
+            const u32 slot = results[k].called == MOVE_SWORDS_DANCE ? 0 : results[k].called == MOVE_GROWL ? 1 : results[k].called == MOVE_LEER ? 2 : 3;
+            EXPECT(slot < 3);
+            count[k / N5_SEEDS][slot]++;
+        }
+        for (u32 k = 0; k < 3; k++)
+            Test_MgbaPrintf("E8ROW N5 callable=%d counts=%d,%d,%d", k + 1, count[k][0], count[k][1], count[k][2]);
+        EXPECT_EQ(count[0][0], N5_SEEDS);
+        EXPECT(count[1][0] > 16 && count[1][1] > 16 && count[1][0] + count[1][1] == N5_SEEDS);
+        EXPECT(count[2][0] > 6 && count[2][1] > 6 && count[2][2] > 6);
     }
 }
 

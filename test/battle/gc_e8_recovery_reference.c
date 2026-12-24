@@ -546,7 +546,7 @@ SINGLE_BATTLE_TEST("GC E8 P5 Pain Split: a Sitrus Berry holder brought to half e
         TURN { MOVE(player, MOVE_PAIN_SPLIT); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
         ANIMATION(ANIM_TYPE_MOVE, MOVE_PAIN_SPLIT, player);
-        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_EFFECT, user ? player : opponent);
+        ANIMATION(ANIM_TYPE_GENERAL, B_ANIM_HELD_ITEM_BERRY, user ? player : opponent);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
     } THEN {
         Test_MgbaPrintf("E8ROW P5 user=%d after=%d,%d", user, player->hp, opponent->hp);
@@ -972,7 +972,8 @@ SINGLE_BATTLE_TEST("GC E8 L9 Leech Seed: the drain that ends the battle still he
     }
 }
 
-// L10: the holder's berry after the drain, before its poison. Measured.
+// L10: the holder's berry right after its HP went down, before the seeder is
+// healed and before the poison. Measured (the prediction had the heal first).
 SINGLE_BATTLE_TEST("GC E8 L10 Leech Seed: a Sitrus Berry holder eats right after the drain")
 {
     GIVEN {
@@ -982,8 +983,8 @@ SINGLE_BATTLE_TEST("GC E8 L10 Leech Seed: a Sitrus Berry holder eats right after
         TURN { MOVE(player, MOVE_LEECH_SEED); }
     } SCENE {
         HP_BAR(opponent, damage: 20);
-        HP_BAR(player, damage: -20);
         HP_BAR(opponent, damage: -40);
+        HP_BAR(player, damage: -20);
         HP_BAR(opponent, damage: 20);
     } THEN {
         Test_MgbaPrintf("E8ROW L10 after=%d,%d item=%d", player->hp, opponent->hp, opponent->item);
