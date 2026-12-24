@@ -3642,7 +3642,7 @@ static const struct LabFixture sLabFixtures[] = {
     [253] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Assault Vest: Growl never selectable; the foe's Water Gun on Sp. Def x1.5
         {E7M(ASSAULT_VEST, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_WATER_GUN)}),
     [254] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Taunt before the player acts: its Growl fails, then dimmed 2 turns
-        {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_TAUNT)}),
+        {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)}, {E7MP(NONE, 1, MOVE_TAUNT)}),  // 1 PP: Taunt once
     [255] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Encore before the player acts: its Scratch replaced by Growl
         {E7M(NONE, MOVE_GROWL, MOVE_SCRATCH)}, {E7M(NONE, MOVE_ENCORE)}),
     [256] = E7_LAB(SINGLE, 1, TRUE, TRUE,  // Disable before the player acts: its Growl fails, then dimmed
