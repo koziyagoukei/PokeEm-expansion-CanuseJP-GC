@@ -21,8 +21,10 @@
 //     asleep, not Truant's idle turn), whether or not the order changed.
 // Everyone is Wobbuffet (Celebrate when no move is given), 999 HP unless set.
 
-#define QC_ON  WITH_RNG(RNG_QUICK_CLAW, TRUE)
-#define QC_OFF WITH_RNG(RNG_QUICK_CLAW, FALSE)
+// The draw comes before the turn's first action, where the test runner does
+// not apply a TURN's WITH_RNG; an unrigged RandomPercentage returns its last
+// value (TRUE) there. So the claw always activates in these tests, and the
+// cases where it does not are measured with PASSES_RANDOMLY (8 in 10).
 
 ASSUMPTIONS
 {
@@ -41,8 +43,8 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw activated: the slower holder 
         PLAYER(SPECIES_WOBBUFFET) { Speed(1); Item(ITEM_QUICK_CLAW); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(100); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); }
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
         ITEM_POPUP(player, ITEM_QUICK_CLAW);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
@@ -57,11 +59,12 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw activated: the slower holder 
 
 SINGLE_BATTLE_TEST("GC order reference: Quick Claw not activated: Speed decides, no message")
 {
+    PASSES_RANDOMLY(8, 10, RNG_QUICK_CLAW);
     GIVEN {
         PLAYER(SPECIES_WOBBUFFET) { Speed(1); Item(ITEM_QUICK_CLAW); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(100); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_OFF); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
         NONE_OF { ITEM_POPUP(player, ITEM_QUICK_CLAW); }
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
@@ -77,7 +80,7 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw activated on both sides: Spee
         PLAYER(SPECIES_WOBBUFFET) { Speed(1); Item(ITEM_QUICK_CLAW); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(100); Item(ITEM_QUICK_CLAW); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
@@ -90,7 +93,7 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw does not beat a higher priori
         PLAYER(SPECIES_WOBBUFFET) { Speed(100); Item(ITEM_QUICK_CLAW); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(1); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); MOVE(opponent, MOVE_QUICK_ATTACK); }
+        TURN { MOVE(player, MOVE_SCRATCH); MOVE(opponent, MOVE_QUICK_ATTACK); }
     } SCENE {
         ITEM_POPUP(player, ITEM_QUICK_CLAW);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_QUICK_ATTACK, opponent);
@@ -104,7 +107,7 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw within the same priority brac
         PLAYER(SPECIES_WOBBUFFET) { Speed(1); Item(ITEM_QUICK_CLAW); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(100); }
     } WHEN {
-        TURN { MOVE(player, MOVE_QUICK_ATTACK, QC_ON); MOVE(opponent, MOVE_QUICK_ATTACK); }
+        TURN { MOVE(player, MOVE_QUICK_ATTACK); MOVE(opponent, MOVE_QUICK_ATTACK); }
     } SCENE {
         ITEM_POPUP(player, ITEM_QUICK_CLAW);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_QUICK_ATTACK, player);
@@ -118,8 +121,8 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw under Trick Room: the faster 
         PLAYER(SPECIES_WOBBUFFET) { Speed(100); Item(ITEM_QUICK_CLAW); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(1); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_OFF); MOVE(opponent, MOVE_TRICK_ROOM); }
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); }
+        TURN { MOVE(player, MOVE_SCRATCH); MOVE(opponent, MOVE_TRICK_ROOM); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
         ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_TRICK_ROOM, opponent);
@@ -135,7 +138,7 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw does nothing for a Klutz hold
         PLAYER(SPECIES_WOBBUFFET) { Speed(1); Ability(ABILITY_KLUTZ); Item(ITEM_QUICK_CLAW); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(100); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
         NONE_OF { ITEM_POPUP(player, ITEM_QUICK_CLAW); }
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
@@ -150,7 +153,7 @@ SINGLE_BATTLE_TEST("GC order reference: Quick Claw holder that switches: no mess
         PLAYER(SPECIES_WYNAUT) { Speed(1); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(100); }
     } WHEN {
-        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE, QC_ON); }
+        TURN { SWITCH(player, 1); MOVE(opponent, MOVE_CELEBRATE); }
     } SCENE {
         NONE_OF { ITEM_POPUP(player, ITEM_QUICK_CLAW); }
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
@@ -230,8 +233,9 @@ SINGLE_BATTLE_TEST("GC order reference: Lagging Tail under Trick Room: the slowe
         TURN { MOVE(opponent, MOVE_TRICK_ROOM); }
         TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
-        ANIMATION(ANIM_TYPE_MOVE, MOVE_TRICK_ROOM, opponent);
+        // Turn 1: Trick Room has priority -7.
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, player);
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_TRICK_ROOM, opponent);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_SCRATCH, player);
     }
@@ -243,7 +247,7 @@ SINGLE_BATTLE_TEST("GC order reference: Lagging Tail against an activated Quick 
         PLAYER(SPECIES_WOBBUFFET) { Speed(100); Item(ITEM_LAGGING_TAIL); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(1); Item(ITEM_QUICK_CLAW); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
         ITEM_POPUP(opponent, ITEM_QUICK_CLAW);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, opponent);
@@ -446,7 +450,7 @@ SINGLE_BATTLE_TEST("GC order reference: Custap against Lagging Tail and Quick Cl
         PLAYER(SPECIES_WOBBUFFET) { Speed(1); MaxHP(999); HP(100); Item(ITEM_CUSTAP_BERRY); }
         OPPONENT(SPECIES_WOBBUFFET) { Speed(100); Item(foeItem); }
     } WHEN {
-        TURN { MOVE(player, MOVE_SCRATCH, QC_ON); }
+        TURN { MOVE(player, MOVE_SCRATCH); }
     } SCENE {
         if (foeItem == ITEM_LAGGING_TAIL)
         {
@@ -471,7 +475,7 @@ DOUBLE_BATTLE_TEST("GC order reference: Double: an activated Quick Claw on the s
         OPPONENT(SPECIES_WOBBUFFET) { Speed(30); }
         OPPONENT(SPECIES_WYNAUT) { Speed(20); }
     } WHEN {
-        TURN { MOVE(playerLeft, MOVE_CELEBRATE, QC_ON); }
+        TURN { MOVE(playerLeft, MOVE_CELEBRATE); }
     } SCENE {
         ITEM_POPUP(playerLeft, ITEM_QUICK_CLAW);
         ANIMATION(ANIM_TYPE_MOVE, MOVE_CELEBRATE, playerLeft);
