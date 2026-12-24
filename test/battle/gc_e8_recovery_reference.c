@@ -1007,3 +1007,25 @@ SINGLE_BATTLE_TEST("GC E8 L11 Leech Seed: the seeded Pokemon's Rapid Spin remove
         EXPECT(!opponent->volatiles.leechSeed);
     }
 }
+
+// Infiltrator runs on the GC and passes Substitute: the three moves that a
+// substitute stops (P4, S3, L1), from a user that has it.
+SINGLE_BATTLE_TEST("GC E8 X5 Infiltrator: Pain Split, Strength Sap and Leech Seed pass a substitute")
+{
+    enum Move used = MOVE_NONE;
+    PARAMETRIZE { used = MOVE_PAIN_SPLIT; }
+    PARAMETRIZE { used = MOVE_STRENGTH_SAP; }
+    PARAMETRIZE { used = MOVE_LEECH_SEED; }
+    GIVEN {
+        PLAYER(SPECIES_CROBAT) { Ability(ABILITY_INFILTRATOR); HP(100); MaxHP(400); Speed(10); Moves(used); }
+        OPPONENT(SPECIES_WYNAUT) { HP(400); MaxHP(400); Attack(100); Speed(100); Moves(MOVE_SUBSTITUTE); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_SUBSTITUTE); MOVE(player, used); }
+    } THEN {
+        Test_MgbaPrintf("E8ROW X5 used=%d after=%d,%d stage=%d sub=%d", used, player->hp, opponent->hp, opponent->statStages[STAT_ATK], opponent->volatiles.substitute);
+        EXPECT_EQ(player->hp, used == MOVE_LEECH_SEED ? 150 : 200);
+        EXPECT_EQ(opponent->hp, used == MOVE_PAIN_SPLIT ? 200 : used == MOVE_LEECH_SEED ? 250 : 300);
+        EXPECT_EQ(opponent->statStages[STAT_ATK], DEFAULT_STAT_STAGE - (used == MOVE_STRENGTH_SAP));
+        EXPECT(opponent->volatiles.substitute);
+    }
+}
