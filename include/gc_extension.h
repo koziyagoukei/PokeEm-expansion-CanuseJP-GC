@@ -18,7 +18,7 @@ struct Pokemon;
 // Export slots: 0..5 are the player party; content may register extra
 // Pokemon (e.g. an opponent) that the host can read as records/assets.
 #define GC_EXTRA_SLOT_BASE 0x80
-#define GC_MAX_EXTRA_MONS 6
+#define GC_MAX_EXTRA_MONS 10  // two sides of 5 (Labs with two reserves behind a Triple); battles use 6
 // Off-screen text window used to render text for the GameCube.
 #define GC_TEXT_WINDOW_WIDTH 28
 #define GC_TEXT_WINDOW_HEIGHT 4

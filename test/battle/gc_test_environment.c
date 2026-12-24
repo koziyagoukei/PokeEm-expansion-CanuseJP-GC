@@ -89,7 +89,7 @@ TEST("GC test export: a Lab request does not depend on the map the tests leave b
 }
 
 // The fixed environment changes nothing else: every Lab fixture and every
-// debug fixture (V11 to V24, every format, with and without endurance),
+// debug fixture (V11 to V25, every format, with and without endurance),
 // exported with the map's environment (indoor, as the full make check left it)
 // and with the fixed one, gives the same request apart from the environment.
 TEST("GC test export: the fixed environment changes only the environment of every fixture request")
@@ -101,7 +101,7 @@ TEST("GC test export: the fixed environment changes only the environment of ever
     for (lab = 1; lab <= FrontierGcBattle_TestLabCount(); lab++, labs++)
         if (!SameButEnvironment(lab, 0, 0, FALSE, fromMap, fixed, &labsBuilt))
             differ++;
-    for (v = BATTLE_APP_VERSION_ABILITIES; v <= BATTLE_APP_VERSION_ACTION_LIMITS; v++)
+    for (v = BATTLE_APP_VERSION_ABILITIES; v <= BATTLE_APP_VERSION_SWITCH_ORDER; v++)
         for (f = 0; f < ARRAY_COUNT(formats); f++)
             for (e = 0; e < 2; e++, fixtures++)
                 if (!SameButEnvironment(0, v, formats[f], e, fromMap, fixed, &fixturesBuilt))

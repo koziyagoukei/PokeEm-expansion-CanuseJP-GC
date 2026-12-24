@@ -46,7 +46,7 @@ enum GbaScreen { SCREEN_PREPARE, SCREEN_COMMAND, SCREEN_MOVES, SCREEN_TARGET, SC
 
 struct FrontierGcBattle
 {
-    struct Pokemon opponent[PARTY_SIZE];
+    struct Pokemon opponent[GC_MAX_EXTRA_MONS];
     u8 request[REQUEST_CAPACITY];
     u32 requestLength;
     u32 battleId;
@@ -3712,11 +3712,49 @@ static const struct LabFixture sLabFixtures[] = {
 #undef E7_LAB
 #undef E7M
 #undef E7MP
+    // M4-B1g (gba-gc-extension docs/b1g-switch-order.md): several switches chosen in
+    // one turn. Doubles hold two reserves a side, the Triple too (Pokemon 4 and 5:
+    // sLabReserves). The player's left switches to the first reserve, its right to
+    // the second; the GC's AI never chooses a switch, so the foe's stay in. V25 but L286.
+#define SW_LAB(fmt, n, version_, ...) {.format = BATTLE_FORMAT_##fmt, .count = n, .strict = TRUE, \
+    .version = version_, .strictItems = TRUE, .mons = {__VA_ARGS__}}
+#define V24 BATTLE_APP_VERSION_ACTION_LIMITS
+#define V25 BATTLE_APP_VERSION_SWITCH_ORDER
+#define SWM(species, num, ...) LMI(NONE, species, num, 50, 100, 0, __VA_ARGS__)
+#define SW_LEAD SWM(SNORLAX, 0, MOVE_HARDEN)
+#define SW_FOES {SW_LEAD, SW_LEAD, SW_LEAD}
+    [285] = SW_LAB(DOUBLE, 4, V25,  // left (Speed 50) to Drizzle, right (100) to Drought: left first, sun stays
+        {SW_LEAD, SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)}, SW_FOES),
+    [286] = SW_LAB(DOUBLE, 4, V24,  // the same in V24: right first, rain stays
+        {SW_LEAD, SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)}, SW_FOES),
+    [287] = SW_LAB(DOUBLE, 4, V25,  // left faster: left first in either version
+        {SW_LEAD, SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)}, SW_FOES),
+    [288] = SW_LAB(DOUBLE, 4, V25,  // Electric Surge, then Psychic Surge from the faster right
+        {SW_LEAD, SW_LEAD, SWM(TAPU_KOKO, 0, MOVE_HARDEN)}, SW_FOES),
+    [289] = SW_LAB(DOUBLE, 4, V25,  // two Intimidates: both foes at -2
+        {SW_LEAD, SW_LEAD, SWM(GYARADOS, 0, MOVE_HARDEN)}, SW_FOES),
+    [290] = SW_LAB(DOUBLE, 4, V25,  // equal Speeds: left first, nothing drawn for it
+        {SW_LEAD, SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)}, SW_FOES),
+    [291] = SW_LAB(DOUBLE, 4, V25,  // one switch: its rain lets the Swift Swim foe (40) move before the other (60)
+        {SW_LEAD, SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)}, {SWM(LUDICOLO, 0, MOVE_HARDEN), SW_LEAD, SW_LEAD}),
+    [292] = SW_LAB(DOUBLE, 4, V25,  // both leads faint: the replacements' abilities by their Speed (Drought 90, Drizzle 60)
+        {LMI(NONE, MAGIKARP, 0, 50, 1, STATUS1_POISON, MOVE_HARDEN), LMI(NONE, MAGIKARP, 0, 50, 1, STATUS1_POISON, MOVE_HARDEN),
+         SWM(POLITOED, 2, MOVE_HARDEN)}, SW_FOES),
+    [293] = SW_LAB(SINGLE, 2, V25,  // a pivot move is a move: U-turn, then Drizzle
+        {SWM(SNORLAX, 0, MOVE_U_TURN), SWM(POLITOED, 2, MOVE_HARDEN)}, {SW_LEAD, SW_LEAD}),
+    [294] = SW_LAB(SINGLE, 3, V25,  // the player's switch, then the foe's Roar takes the entrant out again
+        {SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN), SW_LEAD}, {SWM(SNORLAX, 0, MOVE_ROAR), SW_LEAD, SW_LEAD}),
+    [295] = SW_LAB(TRIPLE, 5, V25,  // Triple keeps the Speed order (no Expansion reference): right first, rain stays
+        {SW_LEAD, SW_LEAD, SW_LEAD}, SW_FOES),
+    [296] = SW_LAB(DOUBLE, 4, V25,  // Choice Scarf at V25: locked, both switch, back in: free again
+        {LMI(CHOICE_SCARF, SNORLAX, 0, 50, 100, 0, MOVE_SCRATCH, MOVE_GROWL), SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)}, SW_FOES),
+#undef SW_LAB
+#undef V24
+#undef V25
+#undef SW_FOES
 };
 #undef LM
 #undef LMC
-#undef LMI
-#undef LMIP
 #undef E1_LAB_VERSION
 #define LAB_FIXTURE_COUNT (ARRAY_COUNT(sLabFixtures) - 1)
 // "LAB" + fixture: the GC's seed. M4-B1d-c: Labs past 255 (the E7 Labs, L250 on)
@@ -3855,6 +3893,21 @@ static const struct LabE1 sLabE1[] = {
     [282 - LAB_E1_FIRST] = {0, {{{SET(316)}}, {{SET_FOE}}}},
     [283 - LAB_E1_FIRST] = {0, {{{SET(426)}}, {{SET_FOE}}}},
     [284 - LAB_E1_FIRST] = {0, {{{SET(25)}}, {{SET_FOE}}}},
+    // M4-B1g: the switch order Labs (their fourth and fifth Pokemon: sLabReserves).
+#define SW_SPEEDS(left, right) {{{E7S(left)}, {E7S(right)}, {E7F}}, {{E7S(40)}, {E7S(60)}, {E7F}}}
+    [285 - LAB_E1_FIRST] = {0, SW_SPEEDS(50, 100)},
+    [286 - LAB_E1_FIRST] = {0, SW_SPEEDS(50, 100)},
+    [287 - LAB_E1_FIRST] = {0, SW_SPEEDS(100, 50)},
+    [288 - LAB_E1_FIRST] = {0, SW_SPEEDS(50, 100)},
+    [289 - LAB_E1_FIRST] = {0, SW_SPEEDS(50, 100)},
+    [290 - LAB_E1_FIRST] = {0, SW_SPEEDS(100, 100)},
+    [291 - LAB_E1_FIRST] = {0, SW_SPEEDS(50, 30)},
+    [292 - LAB_E1_FIRST] = {0, {{{E7S(50)}, {E7S(100)}, {E7S(60)}}, {{E7S(40)}, {E7S(60)}, {E7F}}}},
+    [293 - LAB_E1_FIRST] = {0, {{{E7P}, {E7F}}, {{E7F}, {E7F}}}},
+    [294 - LAB_E1_FIRST] = {0, {{{E7F}, {E7F}, {E7F}}, {{E7P}, {E7F}, {E7F}}}},
+    [295 - LAB_E1_FIRST] = {0, {{{E7S(50)}, {E7S(70)}, {E7S(100)}}, {{E7S(40)}, {E7S(60)}, {E7F}}}},
+    [296 - LAB_E1_FIRST] = {0, SW_SPEEDS(50, 100)},
+#undef SW_SPEEDS
 #undef E7S
 #undef E7P
 #undef E7F
@@ -3875,6 +3928,44 @@ static const struct LabE1 sLabE1[] = {
 #undef BEAST
 STATIC_ASSERT(LAB_E1_FIRST + ARRAY_COUNT(sLabE1) - 1 == LAB_FIXTURE_COUNT, LabE1CoversTheE1Labs);
 STATIC_ASSERT(LAB_FIXTURE_COUNT < 0x1000, LabBattleIdHoldsTheLab);
+
+// M4-B1g: the Labs' fourth and fifth Pokemon of a side (a LabFixture holds three).
+static const struct LabReserve
+{
+    u16 lab;
+    u8 side, index;
+    struct LabMon mon;
+    struct LabE1Mon stats;
+} sLabReserves[] = {
+#define SWS(speed) {.maxHp = 999, .atk = 100, .def = 100, .spa = 100, .spd = 100, .spe = speed}
+#define SW_FOE_RESERVE(lab) {lab, 1, 3, SW_LEAD, SWS(50)}
+    {285, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(285),
+    {286, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(286),
+    {287, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(287),
+    {288, 0, 3, SWM(TAPU_LELE, 0, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(288),
+    {289, 0, 3, SWM(GYARADOS, 0, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(289),
+    {290, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(290),
+    {291, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(291),
+    {292, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(90)}, SW_FOE_RESERVE(292),
+    {295, 0, 3, SWM(POLITOED, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(295),
+    {295, 0, 4, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, {295, 1, 4, SW_LEAD, SWS(50)},
+    {296, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(296),
+#undef SWS
+#undef SW_FOE_RESERVE
+};
+#undef SWM
+#undef SW_LEAD
+#undef LMI
+#undef LMIP
+
+static const struct LabReserve *LabReserveOf(u16 lab, u32 side, u32 index)
+{
+    u32 i;
+    for (i = 0; i < ARRAY_COUNT(sLabReserves); i++)
+        if (sLabReserves[i].lab == lab && sLabReserves[i].side == side && sLabReserves[i].index == index)
+            return &sLabReserves[i];
+    return NULL;
+}
 
 static const struct LabE1 *LabE1Of(u16 lab)
 {
@@ -3931,8 +4022,9 @@ static bool8 BuildLabEntries(BattleRequest *request, const u8 **reason)
         BattleEntry *entries = side ? request->opponent : request->player;
         for (i = 0; i < sBattle->count; i++)
         {
-            const struct LabMon *spec = &fixture->mons[side][i];
-            const struct LabE1Mon *e1 = e1Lab ? &e1Lab->mons[side][i] : NULL;
+            const struct LabReserve *reserve = i < ARRAY_COUNT(fixture->mons[side]) ? NULL : LabReserveOf(sBattle->lab, side, i);
+            const struct LabMon *spec = reserve ? &reserve->mon : &fixture->mons[side][i];
+            const struct LabE1Mon *e1 = reserve ? &reserve->stats : e1Lab ? &e1Lab->mons[side][i] : NULL;
             const u32 index = side * sBattle->count + i;
             struct Pokemon *mon = &sBattle->opponent[index];
             u8 abilityNum = spec->abilityNum;
@@ -4957,7 +5049,8 @@ static bool8 BuildRequest(const u8 **reason)
     Free(request);
     if (sBattle->requestLength == 0)
     {
-        // Cannot happen with REQUEST_CAPACITY; the battle is refused rather than sent cut.
+        // Cannot happen with REQUEST_CAPACITY and three Pokemon a side (a Lab with
+        // more has few moves); the battle is refused rather than sent cut.
         *reason = sText_RequestTooLarge;
         return FALSE;
     }

@@ -128,7 +128,7 @@ TEST("GC E7 Lab export: fixtures L250-L284 (the eight elements, their combinatio
     enum { CAPACITY = BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES) };
     struct FrontierGcExportResult r;
     u32 lab;
-    EXPECT_EQ(FrontierGcBattle_TestLabCount(), LAST_E7_LAB);
+    EXPECT_GE(FrontierGcBattle_TestLabCount(), LAST_E7_LAB);  // M4-B1g adds L285-
     for (lab = FIRST_E7_LAB; lab <= LAST_E7_LAB; lab++)
         PARAMETRIZE_LABEL("L%d", lab) {}
     lab = FIRST_E7_LAB + gFunctionTestRunnerState->runParameter;

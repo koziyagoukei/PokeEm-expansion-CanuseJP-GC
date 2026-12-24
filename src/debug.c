@@ -952,6 +952,25 @@ static const struct DebugMenuOption sDebugMenu_Actions_GcE7Lab[] =
 };
 STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcE7Lab) - 1 <= DEBUG_MAX_MENU_ITEMS, DebugGcE7LabMenuFits);
 
+// M4-B1g: L285-L296 (several switches chosen in one turn, request V25).
+static const struct DebugMenuOption sDebugMenu_Actions_GcSwitchLab[] =
+{
+    { COMPOUND_STRING("{ENG}L285 Weather slow left"), DebugAction_GcAbilityLab, (const void *)285 },
+    { COMPOUND_STRING("{ENG}L286 the same in V24"), DebugAction_GcAbilityLab, (const void *)286 },
+    { COMPOUND_STRING("{ENG}L287 Weather fast left"), DebugAction_GcAbilityLab, (const void *)287 },
+    { COMPOUND_STRING("{ENG}L288 Terrain slow left"), DebugAction_GcAbilityLab, (const void *)288 },
+    { COMPOUND_STRING("{ENG}L289 Two Intimidates"), DebugAction_GcAbilityLab, (const void *)289 },
+    { COMPOUND_STRING("{ENG}L290 Speed tie"), DebugAction_GcAbilityLab, (const void *)290 },
+    { COMPOUND_STRING("{ENG}L291 One switch, rain"), DebugAction_GcAbilityLab, (const void *)291 },
+    { COMPOUND_STRING("{ENG}L292 Replacements"), DebugAction_GcAbilityLab, (const void *)292 },
+    { COMPOUND_STRING("{ENG}L293 Pivot"), DebugAction_GcAbilityLab, (const void *)293 },
+    { COMPOUND_STRING("{ENG}L294 Switch then Roar"), DebugAction_GcAbilityLab, (const void *)294 },
+    { COMPOUND_STRING("{ENG}L295 Triple"), DebugAction_GcAbilityLab, (const void *)295 },
+    { COMPOUND_STRING("{ENG}L296 Choice Scarf"), DebugAction_GcAbilityLab, (const void *)296 },
+    { NULL }
+};
+STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcSwitchLab) - 1 <= DEBUG_MAX_MENU_ITEMS, DebugGcSwitchLabMenuFits);
+
 static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
 {
     { COMPOUND_STRING("{JPN}マップワープへ とぶ{ENG}..."), DebugAction_Selection_Init, &sWarpSelection },
@@ -969,6 +988,7 @@ static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
     { COMPOUND_STRING("{JPN}しゅぞくランダムを ためす"), DebugAction_Selection_Init, &sSpeciesGeneratorSelection },
     { COMPOUND_STRING("{JPN}どうぐランダムを ためす"), DebugAction_Selection_Init, &sItemGeneratorSelection },
     { COMPOUND_STRING("{JPN}ミツルチュートリアル"),    DebugAction_ExecuteScript, Debug_EventScript_WallyTutorial },
+    { COMPOUND_STRING("{ENG}GC Switch Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcSwitchLab },
     { COMPOUND_STRING("{ENG}GC E7 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcE7Lab },
     { COMPOUND_STRING("{ENG}GC E1 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcE1Lab },
     { COMPOUND_STRING("{ENG}GC V23 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcV23Lab },

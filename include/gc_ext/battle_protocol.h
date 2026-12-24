@@ -41,6 +41,7 @@ extern "C" {
 #define BATTLE_APP_VERSION_ON_HIT_ITEMS 22  // V21 + the holder's item hurting a contact attacker (same layout)
 #define BATTLE_APP_VERSION_HIT_STAT_ITEMS 23  // V22 + items raising the stages of the holder that was hit (same layout)
 #define BATTLE_APP_VERSION_ACTION_LIMITS 24  // V23 + action limits: Choice items, Assault Vest, Taunt, Encore, Disable, Torment (same layout)
+#define BATTLE_APP_VERSION_SWITCH_ORDER 25  // V24 + several chosen switches in one turn run in Expansion's order (same layout)
 #define BATTLE_MODE_VERSION 1
 
 enum BattleFormat { BATTLE_FORMAT_SINGLE = 1, BATTLE_FORMAT_DOUBLE = 2, BATTLE_FORMAT_TRIPLE = 3, BATTLE_FORMAT_ROTATION = 4 };
@@ -689,7 +690,8 @@ typedef struct {
 #define BATTLE_REQUEST_VERSION_ON_HIT_ITEMS 22  // V21 + BIHP_DAMAGE_ATTACKER on a contact hit (same layout, docs/rocky-helmet.md)
 #define BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS 23  // V22 + BITEM_STAGE records (same layout, docs/weakness-policy.md)
 #define BATTLE_REQUEST_VERSION_ACTION_LIMITS 24  // V23 + BEFF_LIMIT, BMF_NO_ENCORE, BITEM_MOVE_LIMIT (same layout, docs/b1d-e7-design.md 14)
-#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_ACTION_LIMITS
+#define BATTLE_REQUEST_VERSION_SWITCH_ORDER 25  // V24 with Expansion's order of several switches chosen in one turn (no new record, docs/b1g-switch-order.md)
+#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_SWITCH_ORDER
 #define BATTLE_REQUEST_HEADER 24
 enum StruggleRecoil { BSTRUGGLE_MAX_HP_FLOOR = 1, BSTRUGGLE_MAX_HP_NEAREST = 2 };
 #define BATTLE_MOVE_STRUGGLE 0xffffu  // logical presentation identifier
