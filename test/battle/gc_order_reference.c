@@ -500,3 +500,28 @@ DOUBLE_BATTLE_TEST("GC order reference: Double: Lagging Tail on the fastest and 
         EXPECT_EQ(opponentRight->item, ITEM_NONE);
     }
 }
+
+// ------------------------------------------------------------ measured only
+
+// Both sides switch in the same turn. SetActionsAndBattlersTurnOrder puts the
+// switches first in battler order (the player's, then the foe's) and never
+// sorts two switches by Speed; the GC sorts them by Speed. The weather left
+// after Drizzle and Drought come in shows which entered last. Printed
+// (ORDREF), not asserted: a measurement for docs/b1e-order-design.md.
+SINGLE_BATTLE_TEST("GC order reference: both sides switch in the same turn (measured)")
+{
+    u32 playerSpeed = 0;
+    PARAMETRIZE { playerSpeed = 100; }
+    PARAMETRIZE { playerSpeed = 1; }
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Speed(playerSpeed); }
+        PLAYER(SPECIES_POLITOED) { Speed(playerSpeed); Ability(ABILITY_DRIZZLE); }
+        OPPONENT(SPECIES_WOBBUFFET) { Speed(50); }
+        OPPONENT(SPECIES_NINETALES) { Speed(50); Ability(ABILITY_DROUGHT); }
+    } WHEN {
+        TURN { SWITCH(player, 1); SWITCH(opponent, 1); }
+    } THEN {
+        Test_MgbaPrintf("ORDREF switch playerSpeed=%d rain=%d sun=%d", playerSpeed,
+                        (gBattleWeather & B_WEATHER_RAIN) != 0, (gBattleWeather & B_WEATHER_SUN) != 0);
+    }
+}
