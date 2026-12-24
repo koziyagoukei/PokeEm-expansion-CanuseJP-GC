@@ -14,12 +14,19 @@
 //   E7N_EXP id=N built=B state=S gateBy=G version=V
 //   E7N_REQ id=N built=B len=L          then E7N_HEX id=N off=O hex=..
 //   E7N_CASE id=N kind=dmg slot=S expect=D     first hit of the player's lead (100% roll)
-//   E7N_CASE id=N kind=seq plan=PO.PO.. p=pp0,pp1,pp2,pp3,mask,atk,def o=...
+//   E7N_CASE id=N kind=seq plan=PO.PO.. p=pp0,pp1,pp2,pp3,mask,atk,def o=... turns=T
 //       each turn: P = the player's action, O = the foe's: a move slot, or F
 //       (Fight, the game picks: Struggle). An encored Pokemon still selects
 //       its move (the encored one), as in gc_e7_reference.c. After the last
 //       turn, for each lead: PP left (0 for an empty slot), the slots it may select
-//       (CheckMoveLimitations), Attack and Defense stages.
+//       (CheckMoveLimitations), Attack and Defense stages. turns is the
+//       battle's count of completed turns (gBattleResults.battleTurnCounter):
+//       THEN checks it equals the plan's length, and the GC checker refuses a
+//       line whose turns differ from its plan (M4-B1e hardening).
+//   The timelines (ids 7300 + 10 k + n): Encore and Disable, before and after
+//       the target acts, played 1..8 turns, one case per length n; the GC
+//       compares each turn's mask, so the limit's first and last turns are
+//       compared, not only the final state.
 //   E7N_CASE id=N kind=refuse                  the strict GC refuses the battle at the start
 // Everyone is Snorlax with Immunity (which the GC runs), 999 HP, level 50.
 
@@ -47,7 +54,7 @@ struct E7Seq
     u16 id;
     u8 turns;
     struct E7Side player, foe;
-    u8 p[6], o[6];  // per turn: a move slot or F
+    u8 p[8], o[8];  // per turn: a move slot or F
 };
 
 static const struct E7Seq sSeq[] = {
@@ -96,6 +103,26 @@ static const struct E7Seq sSeq[] = {
      {0, E7F}, {1, 0}},
 };
 
+// Encore and Disable timelines: the same plan, cut after each turn n (one
+// case, one request per n). The target always picks a move that stays legal
+// (Harden while it may be encored, Tackle once Harden may be disabled), so
+// the plan never depends on the turn the limit ends.
+#define TIMELINE_TURNS 8
+static const struct E7Seq sTimeline[] = {
+    // Encore before the target acts (the user is faster): turn 2.
+    {7300, TIMELINE_TURNS, {ITEM_NONE, 100, {MOVE_ENCORE, MOVE_SCRATCH}}, {ITEM_NONE, 1, {MOVE_HARDEN, MOVE_TACKLE}},
+     {1, 0, 1, 1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0, 0, 0}},
+    // Encore after the target acted (the user is slower): turn 2.
+    {7310, TIMELINE_TURNS, {ITEM_NONE, 1, {MOVE_ENCORE, MOVE_SCRATCH}}, {ITEM_NONE, 100, {MOVE_HARDEN, MOVE_TACKLE}},
+     {1, 0, 1, 1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0, 0, 0}},
+    // Disable before the target acts: turn 2 (the target picked Tackle).
+    {7320, TIMELINE_TURNS, {ITEM_NONE, 100, {MOVE_DISABLE, MOVE_SCRATCH}}, {ITEM_NONE, 1, {MOVE_HARDEN, MOVE_TACKLE}},
+     {1, 0, 1, 1, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1, 1, 1}},
+    // Disable after the target acted: turn 2.
+    {7330, TIMELINE_TURNS, {ITEM_NONE, 1, {MOVE_DISABLE, MOVE_SCRATCH}}, {ITEM_NONE, 100, {MOVE_HARDEN, MOVE_TACKLE}},
+     {1, 0, 1, 1, 1, 1, 1, 1}, {0, 0, 1, 1, 1, 1, 1, 1}},
+};
+
 #define ACT(battler, moves, action)          \
     do {                                      \
         if ((action) == E7F)                    \
@@ -103,6 +130,26 @@ static const struct E7Seq sSeq[] = {
         else                                  \
             MOVE(battler, (moves)[(action)]); \
     } while (0)
+
+static void PrintSeq(u32 id, const struct E7Seq *s, u32 turns, const struct BattlePokemon *player,
+                     const struct BattlePokemon *opponent)
+{
+    char plan[3 * ARRAY_COUNT(s->p) + 1];
+    u32 n = 0;
+    for (u32 t = 0; t < turns; t++)
+    {
+        if (t)
+            plan[n++] = '.';
+        plan[n++] = s->p[t] == E7F ? 'F' : '0' + s->p[t];
+        plan[n++] = s->o[t] == E7F ? 'F' : '0' + s->o[t];
+    }
+    plan[n] = '\0';
+    Test_MgbaPrintf("E7N_CASE id=%d kind=seq plan=%s p=%d,%d,%d,%d,%d,%d,%d o=%d,%d,%d,%d,%d,%d,%d turns=%d", id, plan,
+                    PP(player, 0), PP(player, 1), PP(player, 2), PP(player, 3), Selectable(B_BATTLER_0),
+                    STAGE(player, STAT_ATK), STAGE(player, STAT_DEF), PP(opponent, 0), PP(opponent, 1),
+                    PP(opponent, 2), PP(opponent, 3), Selectable(B_BATTLER_1), STAGE(opponent, STAT_ATK),
+                    STAGE(opponent, STAT_DEF), gBattleResults.battleTurnCounter);
+}
 
 SINGLE_BATTLE_TEST("GC E7 native: action limits")
 {
@@ -121,21 +168,31 @@ SINGLE_BATTLE_TEST("GC E7 native: action limits")
         for (u32 t = 0; t < s->turns; t++)
             TURN { ACT(player, s->player.moves, s->p[t]); ACT(opponent, s->foe.moves, s->o[t]); }
     } THEN {
-        char plan[3 * 6 + 1];
-        u32 n = 0;
-        for (u32 t = 0; t < s->turns; t++)
-        {
-            if (t)
-                plan[n++] = '.';
-            plan[n++] = s->p[t] == E7F ? 'F' : '0' + s->p[t];
-            plan[n++] = s->o[t] == E7F ? 'F' : '0' + s->o[t];
-        }
-        plan[n] = '\0';
-        Test_MgbaPrintf("E7N_CASE id=%d kind=seq plan=%s p=%d,%d,%d,%d,%d,%d,%d o=%d,%d,%d,%d,%d,%d,%d", s->id, plan,
-                        PP(player, 0), PP(player, 1), PP(player, 2), PP(player, 3), Selectable(B_BATTLER_0),
-                        STAGE(player, STAT_ATK), STAGE(player, STAT_DEF), PP(opponent, 0), PP(opponent, 1),
-                        PP(opponent, 2), PP(opponent, 3), Selectable(B_BATTLER_1), STAGE(opponent, STAT_ATK),
-                        STAGE(opponent, STAT_DEF));
+        EXPECT_EQ(gBattleResults.battleTurnCounter, s->turns);
+        PrintSeq(s->id, s, s->turns, player, opponent);
+    }
+}
+
+SINGLE_BATTLE_TEST("GC E7 native: Encore and Disable timelines")
+{
+    u32 c = 0, turns = 0;
+    for (u32 k = 0; k < ARRAY_COUNT(sTimeline); k++)
+        for (u32 n = 1; n <= sTimeline[k].turns; n++)
+            PARAMETRIZE { c = k; turns = n; }
+    const struct E7Seq *s = &sTimeline[c];
+    GIVEN {
+        PLAYER(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Level(50); MaxHP(999); HP(999); Item(s->player.item);
+                                  Speed(s->player.speed); Moves(s->player.moves[0], s->player.moves[1],
+                                  s->player.moves[2], s->player.moves[3]); }
+        OPPONENT(SPECIES_SNORLAX) { Ability(ABILITY_IMMUNITY); Level(50); MaxHP(999); HP(999); Item(s->foe.item);
+                                    Speed(s->foe.speed); Moves(s->foe.moves[0], s->foe.moves[1], s->foe.moves[2],
+                                    s->foe.moves[3]); }
+    } WHEN {
+        for (u32 t = 0; t < turns; t++)
+            TURN { ACT(player, s->player.moves, s->p[t]); ACT(opponent, s->foe.moves, s->o[t]); }
+    } THEN {
+        EXPECT_EQ(gBattleResults.battleTurnCounter, turns);
+        PrintSeq(s->id + turns, s, turns, player, opponent);
     }
 }
 
@@ -260,6 +317,15 @@ TEST("GC E7 native: the requests of the cases")
         PrintRequest(sSeq[i].id, mons, 1, BATTLE_FORMAT_SINGLE);
         requests++;
     }
+    for (u32 i = 0; i < ARRAY_COUNT(sTimeline); i++)
+        for (u32 n = 1; n <= sTimeline[i].turns; n++)
+        {
+            BuildMon(&mons[0], sTimeline[i].player.item, sTimeline[i].player.moves, 999, 0, 0, 0, 0,
+                     sTimeline[i].player.speed);
+            BuildMon(&mons[1], sTimeline[i].foe.item, sTimeline[i].foe.moves, 999, 0, 0, 0, 0, sTimeline[i].foe.speed);
+            PrintRequest(sTimeline[i].id + n, mons, 1, BATTLE_FORMAT_SINGLE);
+            requests++;
+        }
     for (u32 i = 0; i < ARRAY_COUNT(sDmg); i++)
     {
         const u16 user[MAX_MON_MOVES] = {sDmg[i].move};
@@ -299,6 +365,6 @@ TEST("GC E7 native: the requests of the cases")
         requests++;
     }
     Test_MgbaPrintf("E7N_REQUESTS count=%d", requests);
-    EXPECT_EQ(requests, ARRAY_COUNT(sSeq) + ARRAY_COUNT(sDmg) + 2);
+    EXPECT_EQ(requests, ARRAY_COUNT(sSeq) + ARRAY_COUNT(sTimeline) * TIMELINE_TURNS + ARRAY_COUNT(sDmg) + 2);
     Free(mons);
 }

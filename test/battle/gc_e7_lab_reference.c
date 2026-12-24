@@ -9,7 +9,11 @@
 // the plan for 1..N turns (PARAMETRIZE), and prints after turn n what the next
 // command screen offers each lead, read the way the game reads it:
 //   E7LREF lab=L n=N side=S sel=M struggle=0|1 pp=a,b,c,d choiced=C taunt=T
-//          enc=move/timer dis=move/timer torment=0|1 party=I last=L
+//          enc=move/timer dis=move/timer torment=0|1 party=I last=L turns=T
+// turns is the battle's count of completed turns (gBattleResults
+// .battleTurnCounter): a case that did not play its n turns fails here (THEN
+// checks turns == n) and in tools/e7_lab_expected.py (M4-B1e hardening: a
+// reference that ran no turn once printed the starting state and passed).
 // sel is the bit mask of the selectable slots (decimal: Test_MgbaPrintf has no %x) (CheckMoveLimitations,
 // MOVE_LIMITATIONS_ALL; an empty slot is never selectable), struggle is 1
 // when no slot is. The GC's PH8 LIMITS line of the same turn must show the
@@ -120,11 +124,11 @@ static void Dump(u32 lab, u32 n, u32 side, enum BattlerId b)
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
         pp[i] = m->moves[i] == MOVE_NONE ? 0 : m->pp[i];
     Test_MgbaPrintf("E7LREF lab=%d n=%d side=%d sel=%d struggle=%d pp=%d,%d,%d,%d choiced=%d taunt=%d enc=%d/%d "
-                    "dis=%d/%d torment=%d party=%d last=%d",
+                    "dis=%d/%d torment=%d party=%d last=%d turns=%d",
                     lab, n, side, sel, sel == 0, pp[0], pp[1], pp[2], pp[3], gBattleStruct->choicedMove[b],
                     m->volatiles.tauntTimer, m->volatiles.encoredMove, m->volatiles.encoreTimer,
                     m->volatiles.disabledMove, m->volatiles.disableTimer, m->volatiles.torment,
-                    gBattlerPartyIndexes[b], gLastMoves[b]);
+                    gBattlerPartyIndexes[b], gLastMoves[b], gBattleResults.battleTurnCounter);
 }
 
 SINGLE_BATTLE_TEST("GC E7 Lab reference: the Single Labs' command screens turn by turn")
@@ -145,6 +149,7 @@ SINGLE_BATTLE_TEST("GC E7 Lab reference: the Single Labs' command screens turn b
         for (u32 k = 0; k < n; k++)
             TURN { E7L_ACT(player, x->p[k]); E7L_ACT(opponent, x->o[k]); }
     } THEN {
+        EXPECT_EQ(gBattleResults.battleTurnCounter, n);
         Dump(x->lab, n, 0, B_BATTLER_0);
         Dump(x->lab, n, 1, B_BATTLER_1);
     }
@@ -191,6 +196,7 @@ SINGLE_BATTLE_TEST("GC E7 Lab reference: the first hit of each damage Lab at eve
             HP_BAR(opponent, captureDamage: &results[i].damage);
         }
     } THEN {
+        EXPECT_EQ(gBattleResults.battleTurnCounter, 1);
         Test_MgbaPrintf("E7LREF_DMG lab=%d roll=%d dmg=%d", x->lab, roll, results[i].damage);
     }
 }
