@@ -463,6 +463,42 @@ DOUBLE_BATTLE_TEST("GC E8 Z13 Sleep Talk: a called spread move hits both, a self
     }
 }
 
+// A called single-target move has no chosen target: it takes either foe with
+// equal probability, and the one that stands if the other has fainted.
+DOUBLE_BATTLE_TEST("GC E8 Z13 Sleep Talk: a called single-target move takes a random foe")
+{
+    PASSES_RANDOMLY(1, 2, RNG_RANDOM_TARGET);
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Speed(100); Status1(SLP(4)); Moves(MOVE_SLEEP_TALK, MOVE_SCRATCH); }
+        PLAYER(SPECIES_WYNAUT) { Speed(50); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(10); HP(500); MaxHP(500); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(5); HP(500); MaxHP(500); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(playerLeft, MOVE_SLEEP_TALK); }
+    } SCENE {
+        HP_BAR(opponentRight);
+    }
+}
+
+DOUBLE_BATTLE_TEST("GC E8 Z13 Sleep Talk: a called single-target move finds the foe that stands")
+{
+    struct BattlePokemon *gone = NULL;
+    PARAMETRIZE { gone = opponentLeft; }
+    PARAMETRIZE { gone = opponentRight; }
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { Speed(10); Status1(SLP(4)); Moves(MOVE_SLEEP_TALK, MOVE_SCRATCH); }
+        PLAYER(SPECIES_WYNAUT) { Speed(50); Attack(100); Moves(MOVE_SCRATCH); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(5); HP(gone == opponentLeft ? 1 : 500); MaxHP(500); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(5); HP(gone == opponentRight ? 1 : 500); MaxHP(500); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        TURN { MOVE(playerRight, MOVE_SCRATCH, target: gone); MOVE(playerLeft, MOVE_SLEEP_TALK); }
+    } THEN {
+        const s32 left = opponentLeft->hp, right = opponentRight->hp;
+        Test_MgbaPrintf("E8ROW Z13 single gone=%d foes=%d,%d", gone == opponentLeft ? 1 : 3, left, right);
+        EXPECT(gone == opponentLeft ? left == 0 && right < 500 : right == 0 && left < 500);
+    }
+}
+
 // A called recharge move: the next turn is lost to the recharge. Measured:
 // whether the sleep counter goes down on it.
 SINGLE_BATTLE_TEST("GC E8 Z13 Sleep Talk: a called recharge move")
