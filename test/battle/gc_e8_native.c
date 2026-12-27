@@ -580,6 +580,11 @@ static void PlanTurn(const struct E8Plan *s, u32 t, u8 *party)
         }
 }
 
+static u32 MovePP(struct Pokemon *mon, u32 slot)  // 0 for an empty slot
+{
+    return GetMonData(mon, MON_DATA_MOVE1 + slot) == MOVE_NONE ? 0 : GetMonData(mon, MON_DATA_PP1 + slot);
+}
+
 static void PrintState(const struct E8Plan *s, u32 turns)
 {
     static const char digits[] = "0123456789abcdef";
@@ -608,8 +613,7 @@ static void PrintState(const struct E8Plan *s, u32 turns)
             // The toxic counter is not the Pokemon's: its damage shows it.
             Test_MgbaPrintf("E8N_MON id=%d side=%d slot=%d hp=%d status=%d item=%d pp=%d,%d,%d,%d", id, side, i, hp,
                             hp ? GetMonData(mon, MON_DATA_STATUS) & 0xFF : 0, GetMonData(mon, MON_DATA_HELD_ITEM),
-                            GetMonData(mon, MON_DATA_PP1), GetMonData(mon, MON_DATA_PP2), GetMonData(mon, MON_DATA_PP3),
-                            GetMonData(mon, MON_DATA_PP4));
+                            MovePP(mon, 0), MovePP(mon, 1), MovePP(mon, 2), MovePP(mon, 3));
         }
     for (u32 b = 0; b < battlers; b++)
     {

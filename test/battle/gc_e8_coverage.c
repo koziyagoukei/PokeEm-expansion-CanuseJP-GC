@@ -21,6 +21,11 @@
 //     if it is not simulated (else 0); it: the item or ability that turns the items off (else 0)
 //   COVER26 chunk=N sets=120 v25=B/I/SI/SA v26=B/I/SI/SA e8sets=.. relabelled=..
 
+// Six sets name no ability (114-116 Gengar, 174-176 Eevee): the game draws one
+// of the two regular ones each time, and so did the older coverage tests (set
+// 114 is strict with Levitate, not with Cursed Body). Here it is always the
+// second one, so the count does not depend on the random numbers used before.
+
 #define V25 BATTLE_APP_VERSION_SWITCH_ORDER
 #define V26 BATTLE_APP_VERSION_RECOVERY
 #define FIRST_HALF 31
@@ -133,6 +138,11 @@ TEST("GC E8 coverage: Battle Frontier sets in V25 and V26")
     {
         struct Measured m25, m26g3, m26;
         CreateFacilityMon(&gBattleFrontierMons[set], 50, 31, 0x12345678, 0, &mons[0]);
+        if (gBattleFrontierMons[set].ability == ABILITY_NONE)
+        {
+            const u8 second = 1;
+            SetMonData(&mons[0], MON_DATA_ABILITY_NUM, &second);
+        }
         Foe(&mons[1]);
         const u32 bits = E8Bits(&mons[0]);
         Measure(mons, V25, 0, &m25, a, capacity);
