@@ -580,9 +580,11 @@ static void PlanTurn(const struct E8Plan *s, u32 t, u8 *party)
         }
 }
 
-static u32 MovePP(struct Pokemon *mon, u32 slot)  // 0 for an empty slot
+// 0 for a slot the plan leaves empty (the test runner may put a Celebrate of
+// its own there, for a battler without a command).
+static u32 MovePP(struct Pokemon *mon, const struct E8Mon *planned, u32 slot)
 {
-    return GetMonData(mon, MON_DATA_MOVE1 + slot) == MOVE_NONE ? 0 : GetMonData(mon, MON_DATA_PP1 + slot);
+    return planned->moves[slot] == MOVE_NONE ? 0 : GetMonData(mon, MON_DATA_PP1 + slot);
 }
 
 static void PrintState(const struct E8Plan *s, u32 turns)
@@ -608,12 +610,13 @@ static void PrintState(const struct E8Plan *s, u32 turns)
         for (u32 i = 0; i < s->count; i++)
         {
             struct Pokemon *mon = &gParties[side ? B_TRAINER_OPPONENT_A : B_TRAINER_PLAYER][i];
+            const struct E8Mon *m = &s->mons[side * s->count + i];
             const u32 hp = GetMonData(mon, MON_DATA_HP);
             alive[side] += hp != 0;
             // The toxic counter is not the Pokemon's: its damage shows it.
             Test_MgbaPrintf("E8N_MON id=%d side=%d slot=%d hp=%d status=%d item=%d pp=%d,%d,%d,%d", id, side, i, hp,
                             hp ? GetMonData(mon, MON_DATA_STATUS) & 0xFF : 0, GetMonData(mon, MON_DATA_HELD_ITEM),
-                            MovePP(mon, 0), MovePP(mon, 1), MovePP(mon, 2), MovePP(mon, 3));
+                            MovePP(mon, m, 0), MovePP(mon, m, 1), MovePP(mon, m, 2), MovePP(mon, m, 3));
         }
     for (u32 b = 0; b < battlers; b++)
     {
