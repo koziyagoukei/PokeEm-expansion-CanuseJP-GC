@@ -161,7 +161,8 @@ enum BattleEffectKind {
     // target build are valid; the bytes a kind does not name are 0.
     BEFF_ROOST = 23,            // self, right after BEFF_HEAL: if it healed, the user loses type arg0 until the end of
                                 // the turn (a Pokemon of that type alone becomes type arg2)
-    BEFF_REST = 24,             // reserved for the second half of V26: refused
+    BEFF_REST = 24,             // self, alone: the user, if hurt and not asleep, is asleep with counter arg2 (3) in place
+                                // of any other status, then at full HP
     BEFF_WISH = 25,             // self, alone: at the arg1-th turn end (2) whoever stands in the user's position
                                 // regains arg0 / arg2 (1 / 2) of the user's max HP
     BEFF_PAIN_SPLIT = 26,       // single target, alone: user and target both get the average of their HP
@@ -169,7 +170,8 @@ enum BattleEffectKind {
                                 // (BSTAT_ATK) with its stage before the drop; fails at stage -6
     BEFF_SEED = 28,             // single target, alone, not on type arg0: each turn end the target loses max HP / arg2 (8)
                                 // and whoever stands in the user's position regains as much
-    BEFF_SLEEP_TALK = 29,       // reserved for the second half of V26: refused
+    BEFF_SLEEP_TALK = 29,       // self, alone: asleep, the user runs one of its moves in the slots of mask arg0 (bits 0..3:
+                                // what the reference may draw, moves this engine cannot run included), at random
     BEFF_COUNT
 };
 #define BEFF_V24_LAST BEFF_LIMIT
@@ -707,8 +709,8 @@ typedef struct {
 #define BATTLE_REQUEST_VERSION_ACTION_LIMITS 24  // V23 + BEFF_LIMIT, BMF_NO_ENCORE, BITEM_MOVE_LIMIT (same layout, docs/b1d-e7-design.md 14)
 #define BATTLE_REQUEST_VERSION_SWITCH_ORDER 25  // V24 with Expansion's order of several switches chosen in one turn (no new record, docs/b1g-switch-order.md)
 #define BATTLE_REQUEST_VERSION_RECOVERY 26  // V25 + BEFF_ROOST .. BEFF_SLEEP_TALK (same layout, docs/b1i-e8-first-half.md); IN DEVELOPMENT
-// The latest version a release speaks. V26 is not finished (Rest and Sleep Talk
-// are missing), so an ordinary build refuses it like any unknown version; a
+// The latest version a release speaks. V26 has all of E8 (docs/b1j-e8-second-half.md)
+// but no Dolphin / JoyBus check yet, so an ordinary build refuses it like any unknown version; a
 // build with BATTLE_DEVELOPMENT (tests, tools/e8-*.sh, build.ps1 -Development)
 // or the Frontier test build takes it.
 #define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_SWITCH_ORDER

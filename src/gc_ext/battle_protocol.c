@@ -194,8 +194,8 @@ static bool limit_valid(const BattleEffect *e) {
 }
 
 // V26: a recovery kind is a status move's, its effect list exactly the one
-// measured (docs/b1h-e8-reference.md 4.1). Rest and Sleep Talk are not
-// implemented: refused, never half accepted.
+// measured (docs/b1h-e8-reference.md 4.1). Sleep Talk's slots are checked
+// against the Pokemon's moves by the core (battle_init).
 static bool recovery_valid(const BattleMove *m, unsigned index) {
     const BattleEffect *e = &m->effects[index], *other = &m->effects[index ? 0 : 1];
     const bool pair = m->effect_count == 2, alone = m->effect_count == 1;
@@ -214,6 +214,10 @@ static bool recovery_valid(const BattleMove *m, unsigned index) {
                other->arg0 == e->arg0 && other->arg1 == -1;
     case BEFF_SEED:
         return alone && m->target == BTARGET_SINGLE && e->who == BWHO_TARGET && !e->arg1 && e->arg2 == 8;
+    case BEFF_REST:
+        return alone && m->target == BTARGET_SELF && e->who == BWHO_USER && !e->arg0 && !e->arg1 && e->arg2 == 3;
+    case BEFF_SLEEP_TALK:
+        return alone && m->target == BTARGET_SELF && e->who == BWHO_USER && !(e->arg0 & ~0xfu) && !e->arg1 && !e->arg2;
     default:
         return false;
     }

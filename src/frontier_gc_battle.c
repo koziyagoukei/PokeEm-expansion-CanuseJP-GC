@@ -709,9 +709,10 @@ static u8 ResolveLimitMove(enum Move move, enum BattleMoveEffects effect, Battle
     return 0;
 }
 
-// M4-B1i (gba-gc-extension docs/b1i-e8-first-half.md 6): the five recovery
-// moves from request V26 at generation 4, in Single and Double (nothing else
-// was measured: elsewhere they stay unsupported moves). A build that cannot
+// M4-B1i and M4-B1j (gba-gc-extension docs/b1i-e8-first-half.md 6,
+// b1j-e8-second-half.md 5): the seven recovery moves from request V26 at
+// generation 4, in Single and Double (nothing else was measured: elsewhere
+// they stay unsupported moves). A build that cannot
 // encode V26 (BATTLE_REQUEST_VERSION_ACCEPTED: a release) never makes them.
 static bool8 E8Enabled(void)
 {
@@ -720,7 +721,47 @@ static bool8 E8Enabled(void)
         && (sBattle->format == BATTLE_FORMAT_SINGLE || sBattle->format == BATTLE_FORMAT_DOUBLE);
 }
 
-// The records measured in gc_e8_recovery_reference.c, under the same configs;
+// The Pokemon whose moves ResolveMove is resolving (FillEntry); NULL elsewhere.
+// Hidden Power reads its IVs, Return and Frustration its friendship, Sleep Talk
+// its other moves.
+static EWRAM_DATA struct Pokemon *sMoveMon = NULL;
+#if TESTING
+// gc_e8_coverage.c: generation 4 as it was with the first half alone (M4-B1i).
+static EWRAM_DATA bool8 sTestE8FirstHalf = FALSE;
+#endif
+
+// Rest and Sleep Talk are sent (E8Enabled, but for the coverage test above).
+static bool8 E8SleepEnabled(void)
+{
+#if TESTING
+    if (sTestE8FirstHalf)
+        return FALSE;
+#endif
+    return E8Enabled();
+}
+
+// The slots Sleep Talk may draw, as GetSleepTalkMove rules out moves before it
+// asks for the limits of the moment (which the GC does): every move of the
+// Pokemon that is neither banned nor takes two turns. A move the GC cannot run
+// is a candidate like the others: left out, the others would be drawn more
+// often than in the game. The GC fails when it draws one; strict moves refuse
+// its Pokemon before the battle.
+static u8 SleepTalkSlots(void)
+{
+    u32 i;
+    u8 slots = 0;
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        const enum Move move = GetMonData(sMoveMon, MON_DATA_MOVE1 + i);
+        if (move != MOVE_NONE && move < MOVES_COUNT_ALL && !IsMoveSleepTalkBanned(move)
+         && !gBattleMoveEffects[GetMoveEffect(move)].twoTurnEffect)
+            slots |= 1u << i;
+    }
+    return slots;
+}
+
+// The records measured in gc_e8_recovery_reference.c and gc_e8_sleep_reference.c,
+// under the same configs;
 // any other config or move data keeps the move unsupported:
 //  - Roost (EFFECT_ROOST: max HP / 2, then the Flying type goes for the turn;
 //    a pure Flying type is Normal, B_ROOST_PURE_FLYING >= GEN_5);
@@ -728,12 +769,15 @@ static bool8 E8Enabled(void)
 //  - Pain Split (Cmd_painsplitdmgcalc);
 //  - Strength Sap: the target's Attack with its stage, then its one additional
 //    effect, Attack -1, which ResolveAdditionalEffects adds after this record;
-//  - Leech Seed: max HP / 8 each turn end, not on Grass types.
+//  - Leech Seed: max HP / 8 each turn end, not on Grass types;
+//  - Rest (Cmd_trysetrest): asleep with the counter at 3, then full HP;
+//  - Sleep Talk (TARGET_DEPENDS: the called move decides; for the GC the user is its target).
 static u8 ResolveRecoveryMove(enum Move move, enum BattleMoveEffects effect, BattleMove *out)
 {
-    const bool8 self = effect == EFFECT_ROOST || effect == EFFECT_WISH;
+    const bool8 self = effect == EFFECT_ROOST || effect == EFFECT_WISH || effect == EFFECT_REST;
+    const u8 target = effect == EFFECT_SLEEP_TALK ? BTARGET_OTHER : self ? BTARGET_SELF : BTARGET_SINGLE;
     const u32 additional = effect == EFFECT_STRENGTH_SAP ? 1 : 0;
-    if (!E8Enabled() || out->category != BCAT_STATUS || out->target != (self ? BTARGET_SELF : BTARGET_SINGLE)
+    if (!E8Enabled() || out->category != BCAT_STATUS || out->target != target
      || GetMoveAdditionalEffectCount(move) != additional)
         return UNSUP_EFFECT;
     switch (effect)
@@ -758,15 +802,23 @@ static u8 ResolveRecoveryMove(enum Move move, enum BattleMoveEffects effect, Bat
     case EFFECT_LEECH_SEED:
         PushEffect(out, (BattleEffect){.kind = BEFF_SEED, .who = BWHO_TARGET, .arg0 = TYPE_GRASS, .arg2 = 8});
         break;
+    case EFFECT_REST:
+        if (!E8SleepEnabled())
+            return UNSUP_EFFECT;
+        PushEffect(out, (BattleEffect){.kind = BEFF_REST, .who = BWHO_USER, .arg2 = 3});
+        break;
+    case EFFECT_SLEEP_TALK:
+        if (!E8SleepEnabled() || sMoveMon == NULL || GetMoveTarget(move) != TARGET_DEPENDS)
+            return UNSUP_EFFECT;
+        out->target = BTARGET_SELF;
+        PushEffect(out, (BattleEffect){.kind = BEFF_SLEEP_TALK, .who = BWHO_USER, .arg0 = SleepTalkSlots()});
+        break;
     default:
         return UNSUP_EFFECT;
     }
     return 0;
 }
 
-// The Pokemon whose moves ResolveMove is resolving (FillEntry); NULL elsewhere.
-// Hidden Power reads its IVs, Return and Frustration its friendship.
-static EWRAM_DATA struct Pokemon *sMoveMon = NULL;
 // ResolveMove turned this move into a plain hit (ResolveEffects lets it through).
 static EWRAM_DATA bool8 sE1PlainHit = FALSE;
 
@@ -892,11 +944,13 @@ static u8 ResolveEffects(enum Move move, BattleMove *out)
         if (unsupported)
             return unsupported;
         break;
-    case EFFECT_ROOST:  // E8, first half (V26, generation 4), else unsupported
+    case EFFECT_ROOST:  // E8 (V26, generation 4), else unsupported
     case EFFECT_WISH:
     case EFFECT_PAIN_SPLIT:
     case EFFECT_STRENGTH_SAP:
     case EFFECT_LEECH_SEED:
+    case EFFECT_REST:
+    case EFFECT_SLEEP_TALK:
         unsupported = ResolveRecoveryMove(move, effect, out);
         if (unsupported)
             return unsupported;
@@ -2497,7 +2551,7 @@ static u8 FillEntry(u32 slot, BattleEntry *entry)
         entry->mon.ability = ResolveAbility(entry->record.ability);
     if (ItemsEnabled())
         entry->mon.item = ResolveItem(entry->record.held_item, species);
-    sMoveMon = mon;  // E1: Hidden Power's IVs, Return's friendship
+    sMoveMon = mon;  // E1: Hidden Power's IVs, Return's friendship; E8: Sleep Talk's other moves
     for (i = 0; i < MAX_MON_MOVES; i++)
     {
         ResolveMove(entry->record.moves[i], &entry->mon.moves[i]);
@@ -4694,7 +4748,9 @@ static void ExportE1Abilities(BattleRequest *r)
 // Encore ends at 0 PP); that change a Pokemon's moves (Mimic, Sketch,
 // Transform) or ability (Skill Swap, Role Play, Entrainment, Simple Beam,
 // Worry Seed, Gastro Acid, Doodle, Core Enforcer: Oblivious, Prankster ...).
-// The GC runs none of them today.
+// The GC runs none of them today but Sleep Talk, whose lock, last move and
+// calls under the limits were measured (gc_e8_sleep_reference.c Z9 to Z12): it
+// is a gate move only where it is not sent (before V26, Triple).
 static bool8 E7GateMove(u16 move)
 {
     u32 i;
@@ -4704,9 +4760,10 @@ static bool8 E7GateMove(u16 move)
         return TRUE;
     switch (GetMoveEffect(move))
     {
+    case EFFECT_SLEEP_TALK:
+        return !E8SleepEnabled();
     case EFFECT_MAGIC_COAT:
     case EFFECT_SNATCH:
-    case EFFECT_SLEEP_TALK:
     case EFFECT_METRONOME:
     case EFFECT_MIRROR_MOVE:
     case EFFECT_COPYCAT:
@@ -6242,6 +6299,11 @@ void FrontierGcBattle_TestSetLegacyExport(bool8 legacy)
 void FrontierGcBattle_TestSetExportGeneration(u8 generation)
 {
     sTestExportGeneration = generation;
+}
+
+void FrontierGcBattle_TestSetE8FirstHalf(bool8 firstHalf)
+{
+    sTestE8FirstHalf = firstHalf;
 }
 
 // test/battle/gc_e1_export.c: the move block FillEntry gives `move` for `mon`.

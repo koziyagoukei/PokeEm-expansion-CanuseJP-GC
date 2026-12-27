@@ -36,12 +36,13 @@ void FrontierGcBattle_SetStrictItems(bool8 strict);
 //                 and Assault Vest as their two records, for requests V24
 //                 (FGC_E7_MIN_VERSION) and later, outside Rotation, when the
 //                 battle passes the E7 gate (else as generation 2)
-//   generation 4: E8, first half (M4-B1i, docs/b1i-e8-first-half.md 6):
-//                 Roost, Wish, Pain Split, Strength Sap and Leech Seed as
-//                 their V26 records, for requests V26 (FGC_E8_MIN_VERSION),
-//                 in Single and Double. IN DEVELOPMENT: Rest and Sleep Talk
-//                 are missing, so battles stay at generation 3, only tests
-//                 name generation 4, and a release build cannot make V26.
+//   generation 4: E8 (M4-B1i and M4-B1j, docs/b1i-e8-first-half.md 6,
+//                 b1j-e8-second-half.md 5): Roost, Wish, Pain Split, Strength
+//                 Sap, Leech Seed, Rest and Sleep Talk as their V26 records,
+//                 for requests V26 (FGC_E8_MIN_VERSION), in Single and Double.
+//                 IN DEVELOPMENT until it is checked on Dolphin and enabled:
+//                 battles stay at generation 3, only tests name generation 4,
+//                 and a release build cannot make V26.
 // Requests V11-V22 and V23 at generation 1 are built exactly as before; V23
 // at generation 3 as at generation 2; V24 at generation 2, and V24 at
 // generation 3 without an E7 element, as V23 (the version byte apart).
@@ -138,6 +139,8 @@ void FrontierGcBattle_TestSetLegacyExport(bool8 legacy);  // TRUE: as M4-B1a (no
 // TestExport, TestExportFixture and TestMoveSupport alike; tests set it back to 0.
 #define FGC_HAS_EXPORT_GENERATION 1
 void FrontierGcBattle_TestSetExportGeneration(u8 generation);
+// Generation 4 without Rest and Sleep Talk, as M4-B1i left it (gc_e8_coverage.c). TRUE until set back.
+void FrontierGcBattle_TestSetE8FirstHalf(bool8 firstHalf);
 void FrontierGcBattle_TestSetMapEnvironment(bool8 fromMap);  // TRUE: a fixture export takes the map's environment
 // M4-B1d-0c: the move as FillEntry resolves it for `mon` (E1 reads its IVs and friendship).
 void FrontierGcBattle_TestResolveMonMove(u8 roster, u8 format, struct Pokemon *mon, u16 move, BattleMove *out);
