@@ -199,9 +199,9 @@ TEST("GC E8 export: the E7 gate still closes for Sleep Talk at generation 4")
 TEST("GC E8 export: another Wish rule keeps Wish unsupported")
 {
     EXPECT_EQ(Support(MOVE_WISH, V26, BATTLE_FORMAT_SINGLE, GEN4), 0);
-    SetConfig(B_WISH_HP_SOURCE, GEN_4);
+    SetConfig(CONFIG_B_WISH_HP_SOURCE, GEN_4);
     EXPECT_EQ(Support(MOVE_WISH, V26, BATTLE_FORMAT_SINGLE, GEN4), UNSUP_EFFECT);
-    SetConfig(B_WISH_HP_SOURCE, GEN_5);
+    SetConfig(CONFIG_B_WISH_HP_SOURCE, GEN_5);
     EXPECT_EQ(Support(MOVE_WISH, V26, BATTLE_FORMAT_SINGLE, GEN4), 0);
 }
 
