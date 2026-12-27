@@ -680,13 +680,18 @@ SINGLE_BATTLE_TEST("GC E8 Y1 Rest: the first reason to fail is the one that is t
         TURN { MOVE(opponent, MOVE_ELECTRIC_TERRAIN); MOVE(player, status ? MOVE_SLEEP_TALK : MOVE_REST); }
     } SCENE {
         ANIMATION(ANIM_TYPE_MOVE, MOVE_ELECTRIC_TERRAIN, opponent);
-        if (popup)
+        if (popup) {
             ABILITY_POPUP(player, ABILITY_INSOMNIA);
-        else
-            NOT ABILITY_POPUP(player);
-        NONE_OF {
-            ANIMATION(ANIM_TYPE_MOVE, MOVE_REST, player);
-            HP_BAR(player);
+            NONE_OF {
+                ANIMATION(ANIM_TYPE_MOVE, MOVE_REST, player);
+                HP_BAR(player);
+            }
+        } else {
+            NONE_OF {
+                ABILITY_POPUP(player);
+                ANIMATION(ANIM_TYPE_MOVE, MOVE_REST, player);
+                HP_BAR(player);
+            }
         }
     } THEN {
         Test_MgbaPrintf("E8ROW Y1 hp0=%d status0=%d hp=%d status=%d pp=%d,%d", hp, status, player->hp, player->status1, player->pp[0], player->pp[1]);

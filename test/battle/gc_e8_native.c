@@ -926,15 +926,16 @@ static const struct E8Plan sSleepPlans[] = {
          {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}},
          {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_TORMENT, MOVE_HARDEN}},
      },
-     {{0, 0, NO, NO}, {1, 1, NO, NO}, {2, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {2, 1, NO, NO}, {0, 1, NO, NO}},
      {{0}}},
-    // Torment on a sleeper: Sleep Talk every other turn.
-    {8000, BATTLE_FORMAT_SINGLE, 1, 4,
+    // Torment on a sleeper: a turn lost to sleep does not change the last move, so Sleep
+    // Talk stays closed until another move is used, awake.
+    {8000, BATTLE_FORMAT_SINGLE, 1, 5,
      {
          {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE}},
          {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_TORMENT, MOVE_HARDEN}},
      },
-     {{0, 0, NO, NO}, {1, 1, NO, NO}, {0, 1, NO, NO}, {2, 1, NO, NO}},
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {2, 1, NO, NO}, {1, 1, NO, NO}, {0, 1, NO, NO}},
      {{0}}},
     // Rest and Sleep Talk on both sides of a Double.
     {8010, BATTLE_FORMAT_DOUBLE, 2, 4,
