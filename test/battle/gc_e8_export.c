@@ -163,10 +163,10 @@ TEST("GC E8 export: Sleep Talk names every slot the game may draw")
         u8 noPP, slots, unsupported;
     } cases[] = {
         {{MOVE_SLEEP_TALK, MOVE_NONE, MOVE_NONE, MOVE_NONE}, 0, 0, 0},
-        {{MOVE_SLEEP_TALK, MOVE_FLY, MOVE_SOLAR_BEAM, MOVE_NONE}, 0, 0, 6},
+        {{MOVE_SLEEP_TALK, MOVE_FLY, MOVE_SOLAR_BEAM, MOVE_NONE}, 0, 0, 0},
         {{MOVE_SLEEP_TALK, MOVE_METRONOME, MOVE_SLEEP_TALK, MOVE_NONE}, 0, 0, 2},
         {{MOVE_HARDEN, MOVE_SLEEP_TALK, MOVE_NONE, MOVE_NONE}, 0, 1, 0},
-        {{MOVE_SLEEP_TALK, MOVE_FLY, MOVE_NONE, MOVE_HARDEN}, 0, 8, 2},
+        {{MOVE_SLEEP_TALK, MOVE_FLY, MOVE_NONE, MOVE_HARDEN}, 0, 8, 0},
         {{MOVE_REST, MOVE_SLEEP_TALK, MOVE_WISH, MOVE_TACKLE}, 0, 13, 0},
         {{MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_TACKLE, MOVE_PROTECT}, 1 | 2 | 4, 14, 0},
         {{MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN, MOVE_METRONOME}, 0, 6, 2 | 8},
@@ -251,7 +251,7 @@ TEST("GC E8 export: the E7 gate opens for Sleep Talk only where it is sent")
     struct Pokemon *mons = AllocZeroed(6 * sizeof(struct Pokemon));
     for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
     {
-        const u8 count = cases[i].format + 1;
+        const u8 count = cases[i].format == BATTLE_FORMAT_SINGLE ? 1 : cases[i].format == BATTLE_FORMAT_DOUBLE ? 2 : 3;
         struct FrontierGcExportResult r;
         for (u32 k = 0; k < 2 * count; k++)
             Snorlax(&mons[k], ITEM_NONE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE);

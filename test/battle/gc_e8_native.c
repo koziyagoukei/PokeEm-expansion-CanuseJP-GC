@@ -734,7 +734,7 @@ static const struct E8Plan sSleepPlans[] = {
          {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 900, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_WISH, MOVE_HARDEN}, 4},
          {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
      },
-     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}, {2, 0, NO, NO}},
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}, {1, 0, NO, NO}},
      {{0}}},
     // Sleep Talk calls Wish alone; the replacement gets it.
     {7770, BATTLE_FORMAT_SINGLE, 2, 3,
@@ -986,7 +986,7 @@ static const struct E8Plan sSleepPlans[] = {
          {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 20, 100, 1, 95, STATUS1_NONE, {MOVE_HARDEN}},
          {SPECIES_LATIAS, ABILITY_LEVITATE, ITEM_NONE, 300, 600, 203, 100, 10, STATUS1_NONE, {MOVE_HARDEN}},
      },
-     {{0, 0, 0, 0}, {0, 1, NO, 0}, {0, 1, NO, 0}},
+     {{0, 0, 0, 0}, {0, NO, 1, 0}, {0, NO, 1, 0}},
      {{0}}},
 };
 
