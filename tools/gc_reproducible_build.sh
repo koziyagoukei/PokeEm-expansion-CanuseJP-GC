@@ -7,11 +7,15 @@
 # same SHA-256. Only then does it write the ROM and its manifest to OUT.
 #
 #   tools/gc_reproducible_build.sh --out DIR --baserom baserom.gba
-#       [--commit REV] [--builds N] [--jobs N] [-- MAKE_ARGS..]
+#       --reference build/reference [--commit REV] [--builds N] [--jobs N] [-- MAKE_ARGS..]
 #   tools/gc_reproducible_build.sh --source TAR|DIR --epoch SECONDS --name TEXT ..
 #       without git (a source archive): the date is the commit's
 #       `git log -1 --format=%ct`; it is written in the archive's notes, or
 #       given as SOURCE_DATE_EPOCH. TEXT (the commit id) goes to the manifest.
+#
+# baserom.gba and build/reference (`python3 tools/pokedex_kanji.py fetch`) are
+# inputs that git does not hold: each build gets a copy, and the manifest their
+# SHA-256 (for the folder: of the sorted list of its files' SHA-256).
 #
 # What is built is the commit (git archive), never the working tree, so
 # uncommitted changes cannot get into the result. With uncommitted changes to
@@ -21,9 +25,9 @@
 # is not a reproducible artifact. Do not give such a build a commit's date: the
 # GC keeps its asset cache by the build id, which contains the stamp.
 set -euo pipefail
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
-out= source= name= baserom= commit=HEAD builds=2 jobs=$(nproc) ignore_dirty=0 epoch=${SOURCE_DATE_EPOCH:-}
+out= source= name= baserom= reference= commit=HEAD builds=2 jobs=$(nproc) ignore_dirty=0 epoch=${SOURCE_DATE_EPOCH:-}
 while [ $# -gt 0 ]; do
     case $1 in
     --out) out=$2; shift 2 ;;
@@ -31,6 +35,7 @@ while [ $# -gt 0 ]; do
     --epoch) epoch=$2; shift 2 ;;
     --name) name=$2; shift 2 ;;
     --baserom) baserom=$2; shift 2 ;;
+    --reference) reference=$2; shift 2 ;;
     --commit) commit=$2; shift 2 ;;
     --builds) builds=$2; shift 2 ;;
     --jobs) jobs=$2; shift 2 ;;
@@ -42,6 +47,9 @@ done
 [ -n "$out" ] || usage
 [ "$builds" -ge 2 ] || { echo "error: at least 2 builds are compared" >&2; exit 2; }
 [ -z "$baserom" ] || [ -f "$baserom" ] || { echo "error: no such file: $baserom" >&2; exit 2; }
+[ -z "$reference" ] || [ -d "$reference" ] || { echo "error: no such folder: $reference" >&2; exit 2; }
+[ -z "$baserom" ] || baserom=$(realpath "$baserom")
+[ -z "$reference" ] || reference=$(realpath "$reference")
 
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
@@ -77,6 +85,8 @@ for ((i = 1; i <= builds; ++i)); do
     mkdir "$dir"
     tar -C "$dir" -xf "$work/source.tar"
     [ -z "$baserom" ] || cp "$baserom" "$dir/baserom.gba"
+    [ -z "$reference" ] || { mkdir -p "$dir/build"; cp -r "$reference" "$dir/build/reference"; }
+    touch "$dir/.histignore"  # an unpacked archive has no history to check (check_history.sh)
     echo "build $i of $builds"
     make -C "$dir" -j"$jobs" "$@" > "$out/build$i.log" 2>&1 ||
         { tail -n 20 "$out/build$i.log" >&2; echo "error: build $i failed ($out/build$i.log)" >&2; exit 1; }
@@ -107,5 +117,6 @@ cp "$work"/pokeemerald*.elf "$work"/pokeemerald*.map "$out/"
     echo "make_args=$*"
     echo "compiler=$(PATH="${DEVKITARM:+$DEVKITARM/bin:}$PATH" arm-none-eabi-gcc --version | head -n 1)"
     [ -z "$baserom" ] || echo "baserom_sha256=$(sha256sum "$baserom" | cut -d' ' -f1)"
+    [ -z "$reference" ] || echo "reference_sha256=$(cd "$reference" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 } > "$out/$rom_name.manifest"
 cat "$out/$rom_name.manifest"
