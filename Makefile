@@ -46,6 +46,14 @@ endif
 
 include config.mk
 
+# The build date in the ROM (src/gc_companion_pokemon.c, sBuildStamp): the
+# compiler takes SOURCE_DATE_EPOCH (UTC seconds) instead of the clock when it is
+# set, in the environment or as a make variable. Unset: the clock, as always.
+# tools/gc_reproducible_build.sh sets it to the commit's date.
+ifneq ($(strip $(SOURCE_DATE_EPOCH)),)
+  export SOURCE_DATE_EPOCH
+endif
+
 # Default make rule
 all: rom
 
@@ -709,6 +717,14 @@ endif
 
 $(C_BUILDDIR)/%.d: $(C_SUBDIR)/%.c
 	$(SCANINC) -M $@ -g $(ASSETS_DIR_NAME) $(INCLUDE_SCANINC_ARGS) -I tools/agbcc/include $<
+
+# Recompiles the build stamp when SOURCE_DATE_EPOCH changes (make alone does not
+# notice the environment).
+GC_BUILD_DATE := $(OBJ_DIR)/gc_build_date
+.PHONY: FORCE_GC_BUILD_DATE
+$(GC_BUILD_DATE): FORCE_GC_BUILD_DATE
+	@echo "$(SOURCE_DATE_EPOCH)" | cmp -s - $@ || echo "$(SOURCE_DATE_EPOCH)" > $@
+$(C_BUILDDIR)/gc_companion_pokemon.o: $(GC_BUILD_DATE)
 
 ifneq ($(NODEP),1)
 -include $(ALL_TUTORS_JSON), $(ALL_TEACHING_TYPES_JSON),
