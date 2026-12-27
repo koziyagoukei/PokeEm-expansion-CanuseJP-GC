@@ -181,7 +181,7 @@ TEST("GC switch Lab export: fixtures L285-L296")
     static const u8 mons[] = {4, 4, 4, 4, 4, 4, 4, 4, 2, 3, 5, 4};
     struct FrontierGcExportResult r;
     u32 lab;
-    EXPECT_EQ(FrontierGcBattle_TestLabCount(), LAST_SWITCH_LAB);
+    EXPECT_GE(FrontierGcBattle_TestLabCount(), LAST_SWITCH_LAB);  // M4-B1k adds L297-
     for (lab = FIRST_SWITCH_LAB; lab <= LAST_SWITCH_LAB; lab++)
         PARAMETRIZE_LABEL("L%d", lab) {}
     lab = FIRST_SWITCH_LAB + gFunctionTestRunnerState->runParameter;

@@ -971,6 +971,46 @@ static const struct DebugMenuOption sDebugMenu_Actions_GcSwitchLab[] =
 };
 STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcSwitchLab) - 1 <= DEBUG_MAX_MENU_ITEMS, DebugGcSwitchLabMenuFits);
 
+// M4-B1k: L297-L329 (E8, request V26). An ordinary ROM refuses to start them.
+static const struct DebugMenuOption sDebugMenu_Actions_GcE8Lab[] =
+{
+    { COMPOUND_STRING("{ENG}L297 Roost"), DebugAction_GcAbilityLab, (const void *)297 },
+    { COMPOUND_STRING("{ENG}L298 Rest"), DebugAction_GcAbilityLab, (const void *)298 },
+    { COMPOUND_STRING("{ENG}L299 Wish"), DebugAction_GcAbilityLab, (const void *)299 },
+    { COMPOUND_STRING("{ENG}L300 Pain Split"), DebugAction_GcAbilityLab, (const void *)300 },
+    { COMPOUND_STRING("{ENG}L301 Strength Sap"), DebugAction_GcAbilityLab, (const void *)301 },
+    { COMPOUND_STRING("{ENG}L302 Leech Seed"), DebugAction_GcAbilityLab, (const void *)302 },
+    { COMPOUND_STRING("{ENG}L303 Sleep Talk"), DebugAction_GcAbilityLab, (const void *)303 },
+    { COMPOUND_STRING("{ENG}L304 Rest over burn"), DebugAction_GcAbilityLab, (const void *)304 },
+    { COMPOUND_STRING("{ENG}L305 Rest, wake, act"), DebugAction_GcAbilityLab, (const void *)305 },
+    { COMPOUND_STRING("{ENG}L306 Rest and switch"), DebugAction_GcAbilityLab, (const void *)306 },
+    { COMPOUND_STRING("{ENG}L307 Rest fails x3"), DebugAction_GcAbilityLab, (const void *)307 },
+    { COMPOUND_STRING("{ENG}L308 Talk Roost"), DebugAction_GcAbilityLab, (const void *)308 },
+    { COMPOUND_STRING("{ENG}L309 Talk Wish"), DebugAction_GcAbilityLab, (const void *)309 },
+    { COMPOUND_STRING("{ENG}L310 Talk Pain Split"), DebugAction_GcAbilityLab, (const void *)310 },
+    { COMPOUND_STRING("{ENG}L311 Talk Strength Sap"), DebugAction_GcAbilityLab, (const void *)311 },
+    { COMPOUND_STRING("{ENG}L312 Talk Leech Seed"), DebugAction_GcAbilityLab, (const void *)312 },
+    { COMPOUND_STRING("{ENG}L313 Talk none, 0 PP"), DebugAction_GcAbilityLab, (const void *)313 },
+    { COMPOUND_STRING("{ENG}L314 Talk Band"), DebugAction_GcAbilityLab, (const void *)314 },
+    { COMPOUND_STRING("{ENG}L315 Talk Specs"), DebugAction_GcAbilityLab, (const void *)315 },
+    { COMPOUND_STRING("{ENG}L316 Talk Scarf"), DebugAction_GcAbilityLab, (const void *)316 },
+    { COMPOUND_STRING("{ENG}L317 Talk Vest"), DebugAction_GcAbilityLab, (const void *)317 },
+    { COMPOUND_STRING("{ENG}L318 Talk Taunt"), DebugAction_GcAbilityLab, (const void *)318 },
+    { COMPOUND_STRING("{ENG}L319 Talk Encore"), DebugAction_GcAbilityLab, (const void *)319 },
+    { COMPOUND_STRING("{ENG}L320 Talk Disable"), DebugAction_GcAbilityLab, (const void *)320 },
+    { COMPOUND_STRING("{ENG}L321 Talk Torment"), DebugAction_GcAbilityLab, (const void *)321 },
+    { COMPOUND_STRING("{ENG}L322 Double Talk target"), DebugAction_GcAbilityLab, (const void *)322 },
+    { COMPOUND_STRING("{ENG}L323 Double all seven"), DebugAction_GcAbilityLab, (const void *)323 },
+    { COMPOUND_STRING("{ENG}L324 Talk Snore strict"), DebugAction_GcAbilityLab, (const void *)324 },
+    { COMPOUND_STRING("{ENG}L325 Long battle"), DebugAction_GcAbilityLab, (const void *)325 },
+    { COMPOUND_STRING("{ENG}L326 L296 at V26"), DebugAction_GcAbilityLab, (const void *)326 },
+    { COMPOUND_STRING("{ENG}L327 Talk Snore loose"), DebugAction_GcAbilityLab, (const void *)327 },
+    { COMPOUND_STRING("{ENG}L328 Talk three moves"), DebugAction_GcAbilityLab, (const void *)328 },
+    { COMPOUND_STRING("{ENG}L329 Foe's Talk"), DebugAction_GcAbilityLab, (const void *)329 },
+    { NULL }
+};
+STATIC_ASSERT(ARRAY_COUNT(sDebugMenu_Actions_GcE8Lab) - 1 <= DEBUG_MAX_MENU_ITEMS, DebugGcE8LabMenuFits);
+
 static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
 {
     { COMPOUND_STRING("{JPN}マップワープへ とぶ{ENG}..."), DebugAction_Selection_Init, &sWarpSelection },
@@ -988,6 +1028,7 @@ static const struct DebugMenuOption sDebugMenu_Actions_Utilities[] =
     { COMPOUND_STRING("{JPN}しゅぞくランダムを ためす"), DebugAction_Selection_Init, &sSpeciesGeneratorSelection },
     { COMPOUND_STRING("{JPN}どうぐランダムを ためす"), DebugAction_Selection_Init, &sItemGeneratorSelection },
     { COMPOUND_STRING("{JPN}ミツルチュートリアル"),    DebugAction_ExecuteScript, Debug_EventScript_WallyTutorial },
+    { COMPOUND_STRING("{ENG}GC E8 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcE8Lab },
     { COMPOUND_STRING("{ENG}GC Switch Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcSwitchLab },
     { COMPOUND_STRING("{ENG}GC E7 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcE7Lab },
     { COMPOUND_STRING("{ENG}GC E1 Lab..."), DebugAction_OpenSubMenu, sDebugMenu_Actions_GcE1Lab },

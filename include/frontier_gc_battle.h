@@ -133,6 +133,15 @@ void FrontierGcBattle_TestExport(const struct FrontierGcExportTest *test, struct
 void FrontierGcBattle_TestExportFixture(u16 lab, u8 roster, u8 format, bool8 endurance, u16 trainer,
                                         struct FrontierGcExportResult *result);
 u16 FrontierGcBattle_TestLabCount(void);
+// M4-B1k: a Lab's Pokemon (L194 on, no Frontier set) as the exporter builds it.
+struct FrontierGcLabMon
+{
+    u16 species, ability, item, status;
+    u16 hp, maxHp, attack, defense, spAttack, spDefense, speed;
+    u16 moves[MAX_MON_MOVES];
+    u8 pp[MAX_MON_MOVES];
+};
+bool8 FrontierGcBattle_TestLabMon(u16 lab, u32 side, u32 index, struct FrontierGcLabMon *out);  // FALSE past the last
 void FrontierGcBattle_TestResolveAbility(u8 roster, u16 ability, BattleAbility *out);
 void FrontierGcBattle_TestSetLegacyExport(bool8 legacy);  // TRUE: as M4-B1a (no move flags, no gimmick items)
 // M4-B1d-0c: build with another exporter generation (0 = FGC_EXPORT_GENERATION), for

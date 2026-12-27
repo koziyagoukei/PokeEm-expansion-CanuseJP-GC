@@ -115,6 +115,7 @@ enum
 static const u8 sText_StruggleRules[] = _("{ENG}Unsupported Struggle rules.");
 static const u8 sText_NoMemory[] = _("{ENG}Not enough memory.");
 static const u8 sText_RequestTooLarge[] = _("{ENG}GC battle request too large.");
+static const u8 sText_InDevelopment[] = _("{ENG}GC request V26 is not in this ROM.");
 static const u8 sText_NoLead[] = _("{ENG}No able Pokemon with a supported move.");
 static const u8 sText_NoOpponent[] = _("{ENG}The trainer has no Pokemon.");
 static const u8 sText_NoMoves[] = _("{ENG}Lead has no supported move.");
@@ -3871,6 +3872,100 @@ static const struct LabFixture sLabFixtures[] = {
 #undef V24
 #undef V25
 #undef SW_FOES
+    // M4-B1k (gba-gc-extension docs/b1k-v26-dolphin.md): the E8 Labs. Request V26 and
+    // exporter generation 4 (sLabE1), so only a build with BATTLE_DEVELOPMENT can
+    // make them; an ordinary ROM refuses to start them. Everyone is Snorlax
+    // (Immunity) unless named; stats in sLabE1; the written plans are in
+    // test/battle/gc_e8_lab_reference.c, which plays them in this build. A foe knows
+    // one move (or one with PP), so that its turns are known. Nobody's attack is
+    // rolled: it misses its mark by type or ability, or knocks out.
+#define E8_LAB(fmt, n, strict_, ...) {.format = BATTLE_FORMAT_##fmt, .count = n, .strict = strict_, \
+    .version = BATTLE_APP_VERSION_RECOVERY, .strictItems = strict_, .mons = {__VA_ARGS__}}
+#define E8M(hp, status, ...) LMI(NONE, SNORLAX, 0, 50, hp, status, __VA_ARGS__)
+#define E8I(item, status, ...) LMI(item, SNORLAX, 0, 50, 100, status, __VA_ARGS__)
+#define E8H E8M(100, 0, MOVE_HARDEN)
+#define SLP(n) STATUS1_SLEEP_TURN(n)
+    // The seven moves.
+    [297] = E8_LAB(SINGLE, 2, TRUE,  // Roost: healed and grounded: knocked out by Earthquake; the next one heals twice
+        {LMI(NONE, SKARMORY, 0, 50, 25, 0, MOVE_ROOST, MOVE_HARDEN),
+         LMI(NONE, SKARMORY, 0, 50, 25, 0, MOVE_ROOST, MOVE_HARDEN, MOVE_EARTHQUAKE)},
+        {E8M(100, 0, MOVE_EARTHQUAKE), E8H}),
+    [298] = E8_LAB(SINGLE, 1, TRUE,  // Rest: two turns lost, the third acts
+        {E8M(25, 0, MOVE_REST, MOVE_EARTHQUAKE)}, {E8H}),
+    [299] = E8_LAB(SINGLE, 2, TRUE,  // Wish: the one who switched in gets it, then the user itself
+        {E8M(25, 0, MOVE_WISH, MOVE_HARDEN), E8M(10, 0, MOVE_HARDEN, MOVE_EARTHQUAKE)}, {E8H, E8H}),
+    [300] = E8_LAB(SINGLE, 1, TRUE,  // Pain Split: both HP bars
+        {E8M(10, 0, MOVE_PAIN_SPLIT, MOVE_EARTHQUAKE)}, {E8H}),
+    [301] = E8_LAB(SINGLE, 1, TRUE,  // Strength Sap: Attack 101, then 67
+        {E8M(25, 0, MOVE_STRENGTH_SAP, MOVE_EARTHQUAKE)}, {E8H}),
+    [302] = E8_LAB(SINGLE, 2, TRUE,  // Leech Seed: the seeder heals, then whoever took its place
+        {E8M(25, 0, MOVE_LEECH_SEED, MOVE_HARDEN), E8M(10, 0, MOVE_HARDEN, MOVE_EARTHQUAKE)}, {E8H, E8H}),
+    [303] = E8_LAB(SINGLE, 2, TRUE,  // Sleep Talk: Earthquake called twice, the PP its own
+        {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_EARTHQUAKE), E8H}, {E8H, E8H}),
+    // Rest.
+    [304] = E8_LAB(SINGLE, 1, TRUE,  // over a burn
+        {E8M(25, STATUS1_BURN, MOVE_REST, MOVE_EARTHQUAKE)}, {E8H}),
+    [305] = E8_LAB(SINGLE, 1, TRUE,  // over poison; the waking turn acts (Pain Split), and Rest again
+        {LMI(NONE, PIDGEOT, 0, 50, 25, STATUS1_POISON, MOVE_REST, MOVE_PAIN_SPLIT, MOVE_EARTHQUAKE)},
+        {E8M(10, 0, MOVE_HARDEN)}),
+    [306] = E8_LAB(SINGLE, 2, TRUE,  // out and back while asleep
+        {E8M(25, 0, MOVE_REST, MOVE_EARTHQUAKE), E8H}, {E8H, E8H}),
+    [307] = E8_LAB(SINGLE, 3, TRUE,  // Rest fails: full HP, Insomnia, Electric Terrain; then it works
+        {E8M(100, 0, MOVE_REST, MOVE_HARDEN), LMI(NONE, HOOTHOOT, 0, 50, 25, 0, MOVE_REST, MOVE_HARDEN),
+         E8M(25, 0, MOVE_REST, MOVE_HARDEN)},
+        {E8M(100, 0, MOVE_ELECTRIC_TERRAIN), E8H, E8H}),
+    // Sleep Talk calls each move of the first half.
+    [308] = E8_LAB(SINGLE, 1, TRUE, {LMI(NONE, SKARMORY, 0, 50, 10, SLP(4), MOVE_SLEEP_TALK, MOVE_ROOST)}, {E8H}),
+    [309] = E8_LAB(SINGLE, 1, TRUE, {E8M(10, SLP(4), MOVE_SLEEP_TALK, MOVE_WISH)}, {E8H}),
+    [310] = E8_LAB(SINGLE, 1, TRUE, {E8M(10, SLP(4), MOVE_SLEEP_TALK, MOVE_PAIN_SPLIT)}, {E8H}),
+    [311] = E8_LAB(SINGLE, 1, TRUE, {E8M(10, SLP(4), MOVE_SLEEP_TALK, MOVE_STRENGTH_SAP)}, {E8H}),
+    [312] = E8_LAB(SINGLE, 1, TRUE, {E8M(10, SLP(4), MOVE_SLEEP_TALK, MOVE_LEECH_SEED)}, {E8H}),
+    [313] = E8_LAB(SINGLE, 3, TRUE,  // nothing to call; a move without PP (sLabNoPP); awake
+        {E8M(100, SLP(4), MOVE_SLEEP_TALK), E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_HARDEN),
+         E8M(100, SLP(2), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8H, E8H, E8H}),
+    // Sleep Talk with each of E7's eight limits. Latias (Levitate): Earthquake never lands.
+    [314] = E8_LAB(SINGLE, 1, TRUE, {E8I(CHOICE_BAND, SLP(3), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8H}),
+    [315] = E8_LAB(SINGLE, 1, TRUE, {E8I(CHOICE_SPECS, SLP(3), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8H}),
+    [316] = E8_LAB(SINGLE, 1, TRUE, {E8I(CHOICE_SCARF, SLP(3), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8H}),
+    [317] = E8_LAB(SINGLE, 1, TRUE, {E8I(ASSAULT_VEST, SLP(3), MOVE_SLEEP_TALK, MOVE_EARTHQUAKE)},
+        {LMI(NONE, LATIAS, 0, 50, 100, 0, MOVE_HARDEN)}),
+    [318] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_EARTHQUAKE)},
+        {LMI(NONE, LATIAS, 0, 50, 100, 0, MOVE_TAUNT)}),
+    [319] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8M(100, 0, MOVE_ENCORE)}),
+    [320] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8M(100, 0, MOVE_DISABLE)}),
+    [321] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8M(100, 0, MOVE_TORMENT)}),
+    // Doubles.
+    [322] = E8_LAB(DOUBLE, 2, TRUE,  // which foe the called Pain Split takes is drawn
+        {E8M(10, SLP(4), MOVE_SLEEP_TALK, MOVE_PAIN_SPLIT), E8H}, {E8H, E8M(50, 0, MOVE_HARDEN)}),
+    [323] = E8_LAB(DOUBLE, 2, TRUE,  // all seven moves on both sides (the GC's AI chooses the foes')
+        {LMI(NONE, SKARMORY, 0, 50, 50, 0, MOVE_REST, MOVE_SLEEP_TALK, MOVE_ROOST, MOVE_WISH),
+         E8M(50, 0, MOVE_PAIN_SPLIT, MOVE_STRENGTH_SAP, MOVE_LEECH_SEED, MOVE_HARDEN)},
+        {LMI(NONE, SKARMORY, 0, 50, 50, 0, MOVE_REST, MOVE_SLEEP_TALK, MOVE_ROOST, MOVE_WISH),
+         E8M(50, 0, MOVE_PAIN_SPLIT, MOVE_STRENGTH_SAP, MOVE_LEECH_SEED, MOVE_HARDEN)}),
+    // A candidate the GC does not run (Snore): strict refuses the battle; L327, not strict, draws it.
+    [324] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN)}, {E8H}),
+    [325] = E8_LAB(SINGLE, 3, TRUE,  // a long battle: PP by PP
+        {E8M(100, 0, MOVE_REST, MOVE_SLEEP_TALK, MOVE_STRENGTH_SAP, MOVE_LEECH_SEED),
+         LMI(NONE, SKARMORY, 0, 50, 100, 0, MOVE_ROOST, MOVE_REST, MOVE_SLEEP_TALK, MOVE_SCRATCH),
+         E8M(100, 0, MOVE_WISH, MOVE_PAIN_SPLIT, MOVE_REST, MOVE_SCRATCH)},
+        {E8M(100, 0, MOVE_REST, MOVE_SLEEP_TALK, MOVE_STRENGTH_SAP, MOVE_LEECH_SEED),
+         LMI(NONE, SKARMORY, 0, 50, 100, 0, MOVE_ROOST, MOVE_REST, MOVE_SLEEP_TALK, MOVE_SCRATCH),
+         E8M(100, 0, MOVE_WISH, MOVE_PAIN_SPLIT, MOVE_REST, MOVE_SCRATCH)}),
+    [326] = {.format = BATTLE_FORMAT_DOUBLE, .count = 4, .strict = TRUE, .version = BATTLE_APP_VERSION_RECOVERY,
+        .strictItems = TRUE, .mons = {  // L296 (V25's switch order, E7's Choice lock) at V26
+        {LMI(CHOICE_SCARF, SNORLAX, 0, 50, 100, 0, MOVE_SCRATCH, MOVE_GROWL), SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)},
+        {SW_LEAD, SW_LEAD, SW_LEAD}}},
+    // Added to the 30 planned Labs.
+    [327] = E8_LAB(SINGLE, 1, FALSE, {E8M(100, SLP(7), MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN)}, {E8H}),
+    [328] = E8_LAB(SINGLE, 1, TRUE,  // three moves to draw from
+        {LMI(NONE, SKARMORY, 0, 50, 10, SLP(3), MOVE_SLEEP_TALK, MOVE_ROOST, MOVE_WISH, MOVE_HARDEN)}, {E8H}),
+    [329] = E8_LAB(SINGLE, 1, TRUE,  // the foe's Sleep Talk (Strength Sap has no PP: sLabNoPP)
+        {E8H}, {E8M(10, SLP(4), MOVE_SLEEP_TALK, MOVE_STRENGTH_SAP)}),
+#undef E8_LAB
+#undef E8M
+#undef E8I
+#undef E8H
+#undef SLP
 };
 #undef LM
 #undef LMC
@@ -4027,6 +4122,51 @@ static const struct LabE1 sLabE1[] = {
     [295 - LAB_E1_FIRST] = {0, {{{E7S(50)}, {E7S(70)}, {E7S(100)}}, {{E7S(40)}, {E7S(60)}, {E7F}}}},
     [296 - LAB_E1_FIRST] = {0, SW_SPEEDS(50, 100)},
 #undef SW_SPEEDS
+    // M4-B1k: the E8 Labs, exporter generation 4 (FGC_EXPORT_GENERATION_E8).
+    // Attack 300 against E8G's Defense 1: Earthquake knocks out at any roll.
+#define E8S(hp, a, d, speed) {ST(hp, a, d, 100, 100, speed)}
+#define E8G(hp) E8S(hp, 100, 1, 50)
+#define E8_L(...) {FGC_EXPORT_GENERATION_E8, {__VA_ARGS__}}
+    [297 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 1, 100), E8S(400, 300, 100, 100)}, {E8S(400, 300, 1, 10), E8G(600)}),
+    [298 - LAB_E1_FIRST] = E8_L({E8S(400, 300, 100, 100)}, {E8G(600)}),
+    [299 - LAB_E1_FIRST] = E8_L({E8S(401, 100, 100, 100), E8S(900, 300, 100, 100)}, {E8G(600), E8G(600)}),
+    [300 - LAB_E1_FIRST] = E8_L({E8S(700, 300, 100, 100)}, {E8G(601)}),
+    [301 - LAB_E1_FIRST] = E8_L({E8S(400, 300, 100, 100)}, {E8S(600, 101, 1, 50)}),
+    [302 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100), E8S(500, 300, 100, 100)}, {E8G(600), E8G(600)}),
+    [303 - LAB_E1_FIRST] = E8_L({E8S(400, 300, 100, 100), E8S(400, 100, 100, 100)}, {E8G(600), E8G(600)}),
+    [304 - LAB_E1_FIRST] = E8_L({E8S(400, 300, 100, 100)}, {E8G(600)}),
+    [305 - LAB_E1_FIRST] = E8_L({E8S(320, 300, 100, 100)}, {E8G(600)}),
+    [306 - LAB_E1_FIRST] = E8_L({E8S(400, 300, 100, 100), E8S(400, 100, 100, 100)}, {E8G(600), E8G(600)}),
+    [307 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100), E8S(320, 100, 100, 100), E8S(400, 100, 100, 100)},
+                                {E8G(600), E8G(600), E8G(600)}),
+    [308 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [309 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [310 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [311 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8S(600, 101, 1, 50)}),
+    [312 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [313 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100), E8S(400, 100, 100, 100), E8S(400, 100, 100, 100)},
+                                {E8G(600), E8G(600), E8G(600)}),
+    [314 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [315 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [316 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 60)}, {E8S(600, 100, 1, 80)}),
+    [317 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [318 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [319 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [320 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [321 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [322 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100), E8S(400, 100, 100, 90)}, {E8G(600), E8S(600, 100, 1, 40)}),
+    [323 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100), E8S(400, 100, 100, 90)},
+                                {E8S(600, 101, 100, 80), E8S(600, 120, 100, 70)}),
+    [324 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [325 - LAB_E1_FIRST] = E8_L({E8S(300, 100, 100, 100), E8S(300, 100, 100, 100), E8S(300, 100, 100, 100)},
+                                {E8S(300, 100, 100, 50), E8S(300, 100, 100, 50), E8S(300, 100, 100, 50)}),
+    [326 - LAB_E1_FIRST] = E8_L({{E7S(50)}, {E7S(100)}, {E7F}}, {{E7S(40)}, {E7S(60)}, {E7F}}),
+    [327 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [328 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [329 - LAB_E1_FIRST] = E8_L({E8S(400, 101, 100, 100)}, {E8G(600)}),
+#undef E8S
+#undef E8G
+#undef E8_L
 #undef E7S
 #undef E7P
 #undef E7F
@@ -4069,6 +4209,7 @@ static const struct LabReserve
     {295, 0, 3, SWM(POLITOED, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(295),
     {295, 0, 4, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, {295, 1, 4, SW_LEAD, SWS(50)},
     {296, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(296),
+    {326, 0, 3, SWM(NINETALES, 2, MOVE_HARDEN), SWS(50)}, SW_FOE_RESERVE(326),
 #undef SWS
 #undef SW_FOE_RESERVE
 };
@@ -4084,6 +4225,21 @@ static const struct LabReserve *LabReserveOf(u16 lab, u32 side, u32 index)
         if (sLabReserves[i].lab == lab && sLabReserves[i].side == side && sLabReserves[i].index == index)
             return &sLabReserves[i];
     return NULL;
+}
+
+// M4-B1k: the move slots (bits) of a Lab's Pokemon that start without PP.
+static const struct { u16 lab; u8 side, index, slots; } sLabNoPP[] = {
+    {313, 0, 1, 1 << 1},
+    {329, 1, 0, 1 << 1},
+};
+
+static bool8 LabStartsWithoutPP(u16 lab, u32 side, u32 index, u32 slot)
+{
+    u32 i;
+    for (i = 0; i < ARRAY_COUNT(sLabNoPP); i++)
+        if (sLabNoPP[i].lab == lab && sLabNoPP[i].side == side && sLabNoPP[i].index == index)
+            return (sLabNoPP[i].slots >> slot) & 1;
+    return FALSE;
 }
 
 static const struct LabE1 *LabE1Of(u16 lab)
@@ -4160,7 +4316,7 @@ static bool8 BuildLabEntries(BattleRequest *request, const u8 **reason)
             for (m = 0; m < MAX_MON_MOVES && (e1 == NULL || !e1->isSet); m++)
             {
                 SetMonMoveSlot(mon, spec->moves[m], m);
-                if (spec->moves[m] == MOVE_NONE)
+                if (spec->moves[m] == MOVE_NONE || LabStartsWithoutPP(sBattle->lab, side, i, m))
                 {
                     u8 pp = 0;
                     SetMonData(mon, MON_DATA_PP1 + m, &pp);
@@ -5023,6 +5179,13 @@ static bool8 BuildRequest(const u8 **reason)
     if (request == NULL)
     {
         *reason = sText_NoMemory;
+        return FALSE;
+    }
+    // M4-B1k: the E8 Labs ask for V26, which only a BATTLE_DEVELOPMENT build encodes.
+    if (sBattle->roster > BATTLE_REQUEST_VERSION_ACCEPTED)
+    {
+        *reason = sText_InDevelopment;
+        Free(request);
         return FALSE;
     }
 #if TESTING
@@ -6147,6 +6310,40 @@ u8 FrontierGcBattle_TestMoveSupport(u8 roster, u8 format, u16 move)
     Free(sBattle);
     sBattle = saved;
     return out.unsupported;
+}
+
+// One Pokemon of a Lab as BuildLabEntries makes it, for the reference battles
+// (gc_e8_lab_reference.c); FALSE past the Lab's last one. Not for Frontier sets.
+bool8 FrontierGcBattle_TestLabMon(u16 lab, u32 side, u32 index, struct FrontierGcLabMon *out)
+{
+    const struct LabFixture *fixture = &sLabFixtures[lab];
+    const struct LabReserve *reserve = index < ARRAY_COUNT(fixture->mons[side]) ? NULL : LabReserveOf(lab, side, index);
+    const struct LabE1 *e1 = LabE1Of(lab);
+    const struct LabMon *mon;
+    const struct LabE1Mon *stats;
+    u32 m;
+    if (index >= fixture->count || e1 == NULL)
+        return FALSE;
+    mon = reserve ? &reserve->mon : &fixture->mons[side][index];
+    stats = reserve ? &reserve->stats : &e1->mons[side][index];
+    memset(out, 0, sizeof(*out));
+    out->species = mon->species;
+    out->ability = GetSpeciesAbility(mon->species, mon->abilityNum);
+    out->item = mon->item;
+    out->maxHp = stats->maxHp;
+    out->hp = stats->maxHp * mon->hpPercent / 100;
+    out->attack = stats->atk;
+    out->defense = stats->def;
+    out->spAttack = stats->spa;
+    out->spDefense = stats->spd;
+    out->speed = stats->spe;
+    out->status = mon->status;
+    for (m = 0; m < MAX_MON_MOVES; m++)
+    {
+        out->moves[m] = mon->moves[m];
+        out->pp[m] = mon->moves[m] == MOVE_NONE || LabStartsWithoutPP(lab, side, index, m) ? 0 : GetMovePP(mon->moves[m]);
+    }
+    return TRUE;
 }
 
 u8 FrontierGcBattle_TestGimmickItem(u16 item, u16 species)

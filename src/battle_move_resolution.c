@@ -39,6 +39,9 @@ static enum Move GetMirrorMoveMove(void);
 static enum Move GetMetronomeMove(void);
 static enum Move GetAssistMove(void);
 static enum Move GetSleepTalkMove(void);
+#if TESTING
+EWRAM_DATA struct TestCalledMove gTestCalledMoves[MAX_BATTLERS_COUNT] = {0};
+#endif
 static enum Move GetCopycatMove(void);
 static enum Move GetMeFirstMove(void);
 
@@ -717,6 +720,9 @@ static enum CancelerResult CancelerCallSubmove(struct BattleCalcValues *cv)
         gCalledMove = calledMove;
         if (GetBattlerMoveTargetType(cv->battlerAtk, cv->move) == TARGET_DEPENDS) // originally using a move without a set target
             gBattlerTarget = GetBattleMoveTarget(calledMove, TARGET_NONE);
+#if TESTING
+        gTestCalledMoves[cv->battlerAtk] = (struct TestCalledMove){gBattleResults.battleTurnCounter + 1, calledMove, gBattlerTarget + 1};
+#endif
         BattleScriptCall(battleScript);
         return CANCELER_RESULT_RUN_SCRIPT_AND_INCREMENT;
     }
