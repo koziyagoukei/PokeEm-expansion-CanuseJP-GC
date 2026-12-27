@@ -709,6 +709,61 @@ static u8 ResolveLimitMove(enum Move move, enum BattleMoveEffects effect, Battle
     return 0;
 }
 
+// M4-B1i (gba-gc-extension docs/b1i-e8-first-half.md 6): the five recovery
+// moves from request V26 at generation 4, in Single and Double (nothing else
+// was measured: elsewhere they stay unsupported moves). A build that cannot
+// encode V26 (BATTLE_REQUEST_VERSION_ACCEPTED: a release) never makes them.
+static bool8 E8Enabled(void)
+{
+    return BATTLE_REQUEST_VERSION_ACCEPTED >= FGC_E8_MIN_VERSION && ExportGeneration() >= FGC_EXPORT_GENERATION_E8
+        && sBattle->roster >= FGC_E8_MIN_VERSION
+        && (sBattle->format == BATTLE_FORMAT_SINGLE || sBattle->format == BATTLE_FORMAT_DOUBLE);
+}
+
+// The records measured in gc_e8_recovery_reference.c, under the same configs;
+// any other config or move data keeps the move unsupported:
+//  - Roost (EFFECT_ROOST: max HP / 2, then the Flying type goes for the turn;
+//    a pure Flying type is Normal, B_ROOST_PURE_FLYING >= GEN_5);
+//  - Wish (B_WISH_HP_SOURCE >= GEN_5: half of the user's max HP, at the end of the next turn);
+//  - Pain Split (Cmd_painsplitdmgcalc);
+//  - Strength Sap: the target's Attack with its stage, then its one additional
+//    effect, Attack -1, which ResolveAdditionalEffects adds after this record;
+//  - Leech Seed: max HP / 8 each turn end, not on Grass types.
+static u8 ResolveRecoveryMove(enum Move move, enum BattleMoveEffects effect, BattleMove *out)
+{
+    const bool8 self = effect == EFFECT_ROOST || effect == EFFECT_WISH;
+    const u32 additional = effect == EFFECT_STRENGTH_SAP ? 1 : 0;
+    if (!E8Enabled() || out->category != BCAT_STATUS || out->target != (self ? BTARGET_SELF : BTARGET_SINGLE)
+     || GetMoveAdditionalEffectCount(move) != additional)
+        return UNSUP_EFFECT;
+    switch (effect)
+    {
+    case EFFECT_ROOST:
+        if (B_ROOST_PURE_FLYING < GEN_5)
+            return UNSUP_EFFECT;
+        PushEffect(out, (BattleEffect){.kind = BEFF_HEAL, .who = BWHO_USER, .arg0 = 1, .arg2 = 2});
+        PushEffect(out, (BattleEffect){.kind = BEFF_ROOST, .who = BWHO_USER, .arg0 = TYPE_FLYING, .arg2 = TYPE_NORMAL});
+        break;
+    case EFFECT_WISH:
+        if (GetConfig(B_WISH_HP_SOURCE) < GEN_5)
+            return UNSUP_EFFECT;
+        PushEffect(out, (BattleEffect){.kind = BEFF_WISH, .who = BWHO_USER, .arg0 = 1, .arg1 = 2, .arg2 = 2});
+        break;
+    case EFFECT_PAIN_SPLIT:
+        PushEffect(out, (BattleEffect){.kind = BEFF_PAIN_SPLIT, .who = BWHO_TARGET});
+        break;
+    case EFFECT_STRENGTH_SAP:
+        PushEffect(out, (BattleEffect){.kind = BEFF_STAT_HEAL, .who = BWHO_USER, .arg0 = BSTAT_ATK});
+        break;
+    case EFFECT_LEECH_SEED:
+        PushEffect(out, (BattleEffect){.kind = BEFF_SEED, .who = BWHO_TARGET, .arg0 = TYPE_GRASS, .arg2 = 8});
+        break;
+    default:
+        return UNSUP_EFFECT;
+    }
+    return 0;
+}
+
 // The Pokemon whose moves ResolveMove is resolving (FillEntry); NULL elsewhere.
 // Hidden Power reads its IVs, Return and Frustration its friendship.
 static EWRAM_DATA struct Pokemon *sMoveMon = NULL;
@@ -834,6 +889,15 @@ static u8 ResolveEffects(enum Move move, BattleMove *out)
     case EFFECT_DISABLE:
     case EFFECT_TORMENT:
         unsupported = ResolveLimitMove(move, effect, out);
+        if (unsupported)
+            return unsupported;
+        break;
+    case EFFECT_ROOST:  // E8, first half (V26, generation 4), else unsupported
+    case EFFECT_WISH:
+    case EFFECT_PAIN_SPLIT:
+    case EFFECT_STRENGTH_SAP:
+    case EFFECT_LEECH_SEED:
+        unsupported = ResolveRecoveryMove(move, effect, out);
         if (unsupported)
             return unsupported;
         break;
@@ -992,7 +1056,8 @@ static u8 ResolveEffects(enum Move move, BattleMove *out)
         return UNSUP_OTHER;
     if ((out->target & BTARGET_CLASS_MASK) == BTARGET_OTHER)
         return UNSUP_TARGET;
-    return battle_move_effects_valid(out) ? 0 : UNSUP_EFFECT;
+    return battle_move_effects_valid_for(out, E8Enabled() ? FGC_E8_MIN_VERSION : BATTLE_REQUEST_VERSION_LATEST)
+         ? 0 : UNSUP_EFFECT;
 }
 
 static u32 ExportCondition(u32 status)

@@ -50,7 +50,8 @@ const char *battle_effect_kind_name(uint8_t kind) {
     static const char *const names[] = {"none", "damage", "stat", "status", "cure", "heal", "drain",
                                         "recoil", "force_out", "pivot", "protect", "flinch", "confuse",
                                         "substitute", "charge", "recharge", "modifier", "weather",
-                                        "weather_accuracy", "weather_type", "weather_heal", "terrain", "limit"};
+                                        "weather_accuracy", "weather_type", "weather_heal", "terrain", "limit",
+                                        "roost", "rest", "wish", "pain_split", "stat_heal", "seed", "sleep_talk"};
     _Static_assert(sizeof names / sizeof *names == BEFF_COUNT, "one name per effect kind");
     return kind < BEFF_COUNT ? names[kind] : "invalid";
 }
@@ -192,6 +193,32 @@ static bool limit_valid(const BattleEffect *e) {
            e->arg2 == measured[e->arg0].turns;
 }
 
+// V26: a recovery kind is a status move's, its effect list exactly the one
+// measured (docs/b1h-e8-reference.md 4.1). Rest and Sleep Talk are not
+// implemented: refused, never half accepted.
+static bool recovery_valid(const BattleMove *m, unsigned index) {
+    const BattleEffect *e = &m->effects[index], *other = &m->effects[index ? 0 : 1];
+    const bool pair = m->effect_count == 2, alone = m->effect_count == 1;
+    if (m->category != BCAT_STATUS || e->chance || e->flags) return false;
+    switch (e->kind) {
+    case BEFF_ROOST:
+        return pair && index == 1 && m->target == BTARGET_SELF && e->who == BWHO_USER && other->kind == BEFF_HEAL &&
+               other->arg0 == 1 && other->arg2 == 2 && e->arg0 != e->arg2 && !e->arg1;
+    case BEFF_WISH:
+        return alone && m->target == BTARGET_SELF && e->who == BWHO_USER && e->arg0 == 1 && e->arg1 == 2 && e->arg2 == 2;
+    case BEFF_PAIN_SPLIT:
+        return alone && m->target == BTARGET_SINGLE && e->who == BWHO_TARGET && !e->arg0 && !e->arg1 && !e->arg2;
+    case BEFF_STAT_HEAL:
+        return pair && index == 0 && m->target == BTARGET_SINGLE && e->who == BWHO_USER && e->arg0 == BSTAT_ATK &&
+               !e->arg1 && !e->arg2 && other->kind == BEFF_STAT && other->who == BWHO_TARGET &&
+               other->arg0 == e->arg0 && other->arg1 == -1;
+    case BEFF_SEED:
+        return alone && m->target == BTARGET_SINGLE && e->who == BWHO_TARGET && !e->arg1 && e->arg2 == 8;
+    default:
+        return false;
+    }
+}
+
 bool battle_move_effects_valid_for(const BattleMove *m, uint8_t version) {
     const bool v15 = version >= BATTLE_REQUEST_VERSION_WEATHER, v16 = version >= BATTLE_REQUEST_VERSION_TERRAIN;
     const bool v24 = version >= BATTLE_REQUEST_VERSION_ACTION_LIMITS;
@@ -210,6 +237,10 @@ bool battle_move_effects_valid_for(const BattleMove *m, uint8_t version) {
         if (e->kind > BEFF_V14_LAST && !v15) return false;
         if (e->kind > BEFF_V15_LAST && !v16) return false;
         if (e->kind > BEFF_V16_LAST && !v24) return false;
+        if (e->kind > BEFF_V24_LAST) {
+            if (version < BATTLE_REQUEST_VERSION_RECOVERY || !recovery_valid(m, i)) return false;
+            continue;
+        }
         if (e->who > BWHO_USER || e->chance > 100 || (e->flags & ~(BEFL_TYPE_CHART | BEFL_TIMING_MASK))) return false;
         if (e->chance && !damaging) return false;  // chances are secondary effects of a hit
         if (!effect_timing_valid(e, damaging)) return false;
@@ -1103,7 +1134,7 @@ static uint16_t rules_mask(uint8_t version) {
 uint32_t battle_request_encode(const BattleRequest *r, uint8_t *p, uint32_t capacity) {
     const uint32_t size = battle_request_size(r);
     const uint8_t version = r->version ? r->version : BATTLE_REQUEST_VERSION;
-    if ((version < BATTLE_REQUEST_VERSION || version > BATTLE_REQUEST_VERSION_LATEST) ||
+    if ((version < BATTLE_REQUEST_VERSION || version > BATTLE_REQUEST_VERSION_ACCEPTED) ||
         (r->rules & ~rules_mask(version)) ||
         size > capacity || r->player_count > BATTLE_MAX_PER_SIDE || r->opponent_count > BATTLE_MAX_PER_SIDE ||
         r->type_count > BATTLE_MAX_TYPES)
@@ -1161,6 +1192,7 @@ uint32_t battle_request_encode(const BattleRequest *r, uint8_t *p, uint32_t capa
                             return 0;
                         if (version < BATTLE_REQUEST_VERSION_TERRAIN && x->kind > BEFF_V15_LAST) return 0;
                         if (version < BATTLE_REQUEST_VERSION_ACTION_LIMITS && x->kind > BEFF_V16_LAST) return 0;
+                        if (version < BATTLE_REQUEST_VERSION_RECOVERY && x->kind > BEFF_V24_LAST) return 0;
                     }
                     // V24's move flag cannot be written into an earlier request.
                     if (version < BATTLE_REQUEST_VERSION_ACTION_LIMITS && (move->move_flags & ~BMF_V11_MASK)) return 0;
@@ -1211,7 +1243,7 @@ uint32_t battle_request_encode(const BattleRequest *r, uint8_t *p, uint32_t capa
 
 bool battle_request_decode(const uint8_t *p, uint32_t length, BattleRequest *r) {
     if (length < BATTLE_REQUEST_HEADER ||
-        (p[0] < BATTLE_REQUEST_VERSION || p[0] > BATTLE_REQUEST_VERSION_LATEST) ||
+        (p[0] < BATTLE_REQUEST_VERSION || p[0] > BATTLE_REQUEST_VERSION_ACCEPTED) ||
         msg_get16(p+14) != BATTLE_ENTRY_BYTES)
         return false;
     r->version = p[0];

@@ -42,6 +42,7 @@ extern "C" {
 #define BATTLE_APP_VERSION_HIT_STAT_ITEMS 23  // V22 + items raising the stages of the holder that was hit (same layout)
 #define BATTLE_APP_VERSION_ACTION_LIMITS 24  // V23 + action limits: Choice items, Assault Vest, Taunt, Encore, Disable, Torment (same layout)
 #define BATTLE_APP_VERSION_SWITCH_ORDER 25  // V24 + several chosen switches in one turn run in Expansion's order (same layout)
+#define BATTLE_APP_VERSION_RECOVERY 26  // V25 + recovery moves (same layout); in development, see BATTLE_REQUEST_VERSION_ACCEPTED
 #define BATTLE_MODE_VERSION 1
 
 enum BattleFormat { BATTLE_FORMAT_SINGLE = 1, BATTLE_FORMAT_DOUBLE = 2, BATTLE_FORMAT_TRIPLE = 3, BATTLE_FORMAT_ROTATION = 4 };
@@ -156,8 +157,22 @@ enum BattleEffectKind {
     BEFF_TERRAIN = 21,          // status move, alone: sets terrain arg0 for arg2 turns (1..15, 0 = no end)
     // Request V24 (docs/b1d-e7-design.md 14.2).
     BEFF_LIMIT = 22,            // status move, alone, single target: an action limit on the target (below)
+    // Request V26 (docs/b1i-e8-first-half.md). Only the values measured in the
+    // target build are valid; the bytes a kind does not name are 0.
+    BEFF_ROOST = 23,            // self, right after BEFF_HEAL: if it healed, the user loses type arg0 until the end of
+                                // the turn (a Pokemon of that type alone becomes type arg2)
+    BEFF_REST = 24,             // reserved for the second half of V26: refused
+    BEFF_WISH = 25,             // self, alone: at the arg1-th turn end (2) whoever stands in the user's position
+                                // regains arg0 / arg2 (1 / 2) of the user's max HP
+    BEFF_PAIN_SPLIT = 26,       // single target, alone: user and target both get the average of their HP
+    BEFF_STAT_HEAL = 27,        // single target, then BEFF_STAT (arg0, -1): the user regains the target's stat arg0
+                                // (BSTAT_ATK) with its stage before the drop; fails at stage -6
+    BEFF_SEED = 28,             // single target, alone, not on type arg0: each turn end the target loses max HP / arg2 (8)
+                                // and whoever stands in the user's position regains as much
+    BEFF_SLEEP_TALK = 29,       // reserved for the second half of V26: refused
     BEFF_COUNT
 };
+#define BEFF_V24_LAST BEFF_LIMIT
 #define BEFF_V15_LAST BEFF_WEATHER_HEAL
 #define BEFF_V12_LAST BEFF_RECHARGE
 #define BEFF_V14_LAST BEFF_MODIFIER
@@ -691,7 +706,17 @@ typedef struct {
 #define BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS 23  // V22 + BITEM_STAGE records (same layout, docs/weakness-policy.md)
 #define BATTLE_REQUEST_VERSION_ACTION_LIMITS 24  // V23 + BEFF_LIMIT, BMF_NO_ENCORE, BITEM_MOVE_LIMIT (same layout, docs/b1d-e7-design.md 14)
 #define BATTLE_REQUEST_VERSION_SWITCH_ORDER 25  // V24 with Expansion's order of several switches chosen in one turn (no new record, docs/b1g-switch-order.md)
+#define BATTLE_REQUEST_VERSION_RECOVERY 26  // V25 + BEFF_ROOST .. BEFF_SLEEP_TALK (same layout, docs/b1i-e8-first-half.md); IN DEVELOPMENT
+// The latest version a release speaks. V26 is not finished (Rest and Sleep Talk
+// are missing), so an ordinary build refuses it like any unknown version; a
+// build with BATTLE_DEVELOPMENT (tests, tools/e8-*.sh, build.ps1 -Development)
+// or the Frontier test build takes it.
 #define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_SWITCH_ORDER
+#if defined(BATTLE_DEVELOPMENT) || (defined(TESTING) && TESTING)
+#define BATTLE_REQUEST_VERSION_ACCEPTED BATTLE_REQUEST_VERSION_RECOVERY
+#else
+#define BATTLE_REQUEST_VERSION_ACCEPTED BATTLE_REQUEST_VERSION_LATEST
+#endif
 #define BATTLE_REQUEST_HEADER 24
 enum StruggleRecoil { BSTRUGGLE_MAX_HP_FLOOR = 1, BSTRUGGLE_MAX_HP_NEAREST = 2 };
 #define BATTLE_MOVE_STRUGGLE 0xffffu  // logical presentation identifier
