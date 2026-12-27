@@ -9,12 +9,12 @@
 #include "frontier_gc_battle.h"
 #include "malloc.h"
 
-// M4-B1i (gba-gc-extension docs/b1i-e8-first-half.md 6): what the exporter
-// sends for the five recovery moves at request V26 and generation 4, and that
-// nothing else changes: battles stay at generation 3, V26 at generation 3 and
-// V25 at generation 4 build what they built, Triple and Rotation keep the
-// moves unsupported, and Rest and Sleep Talk are never accepted.
-// gc_e8_recovery_reference.c holds what this build's battles do,
+// M4-B1i and M4-B1j (gba-gc-extension docs/b1i-e8-first-half.md 6,
+// b1j-e8-second-half.md 5): what the exporter sends for the seven recovery and
+// sleep moves at request V26 and generation 4, and that nothing else changes:
+// battles stay at generation 3, V26 at generation 3 and V25 at generation 4
+// build what they built, and Triple and Rotation keep the moves unsupported.
+// gc_e8_recovery_reference.c and gc_e8_sleep_reference.c hold what this build's battles do,
 // gc_e8_native.c runs the exported requests on the GC core, and
 // gc_e8_coverage.c counts the 2,040 sets.
 
@@ -71,6 +71,9 @@ static const struct RecoveryCase sCases[] = {
      {{.kind = BEFF_STAT_HEAL, .who = BWHO_USER, .arg0 = BSTAT_ATK},
       {.kind = BEFF_STAT, .who = BWHO_TARGET, .arg0 = BSTAT_ATK, .arg1 = -1}}},
     {MOVE_LEECH_SEED, BTARGET_SINGLE, 90, 1, {{.kind = BEFF_SEED, .who = BWHO_TARGET, .arg0 = TYPE_GRASS, .arg2 = 8}}},
+    {MOVE_REST, BTARGET_SELF, 0, 1, {{.kind = BEFF_REST, .who = BWHO_USER, .arg2 = 3}}},
+    // arg0: the slots it may draw; here Tackle in slot 0
+    {MOVE_SLEEP_TALK, BTARGET_SELF, 0, 1, {{.kind = BEFF_SLEEP_TALK, .who = BWHO_USER, .arg0 = 1}}},
 };
 
 TEST("GC E8 export: battles stay at generation 3 and the latest version at V25")
@@ -82,7 +85,7 @@ TEST("GC E8 export: battles stay at generation 3 and the latest version at V25")
     EXPECT_EQ(BATTLE_REQUEST_VERSION_ACCEPTED, 26);  // a test build
 }
 
-TEST("GC E8 export: the five moves are their measured records at V26 and generation 4")
+TEST("GC E8 export: the seven moves are their measured records at V26 and generation 4")
 {
     struct Pokemon *mons = AllocZeroed(4 * sizeof(struct Pokemon));
     u32 compared = 0;
@@ -113,11 +116,11 @@ TEST("GC E8 export: the five moves are their measured records at V26 and generat
             }
             TRY_FREE_AND_SET_NULL(r.request);
         }
-    EXPECT_EQ(compared, 14);
+    EXPECT_EQ(compared, 18);
     Free(mons);
 }
 
-TEST("GC E8 export: other versions, generations and formats keep the five moves unsupported")
+TEST("GC E8 export: other versions, generations and formats keep the seven moves unsupported")
 {
     struct Pokemon *mons = AllocZeroed(6 * sizeof(struct Pokemon));
     static const u8 cases[][3] = {  // version, generation, format
@@ -149,47 +152,122 @@ TEST("GC E8 export: other versions, generations and formats keep the five moves 
     Free(mons);
 }
 
-TEST("GC E8 export: Rest and Sleep Talk are never accepted")
+// GetSleepTalkMove never draws a banned move (Sleep Talk and Metronome among
+// them) or one that takes two turns; PP does not matter, and neither does
+// whether the GC runs the move.
+TEST("GC E8 export: Sleep Talk names every slot the game may draw")
 {
-    static const u16 moves[] = {MOVE_REST, MOVE_SLEEP_TALK};
-    struct Pokemon *mons = AllocZeroed(2 * sizeof(struct Pokemon));
-    for (u32 i = 0; i < ARRAY_COUNT(moves); i++)
+    static const struct
     {
+        u16 moves[MAX_MON_MOVES];
+        u8 noPP, slots, unsupported;
+    } cases[] = {
+        {{MOVE_SLEEP_TALK, MOVE_NONE, MOVE_NONE, MOVE_NONE}, 0, 0, 0},
+        {{MOVE_SLEEP_TALK, MOVE_FLY, MOVE_SOLAR_BEAM, MOVE_NONE}, 0, 0, 6},
+        {{MOVE_SLEEP_TALK, MOVE_METRONOME, MOVE_SLEEP_TALK, MOVE_NONE}, 0, 0, 2},
+        {{MOVE_HARDEN, MOVE_SLEEP_TALK, MOVE_NONE, MOVE_NONE}, 0, 1, 0},
+        {{MOVE_SLEEP_TALK, MOVE_FLY, MOVE_NONE, MOVE_HARDEN}, 0, 8, 2},
+        {{MOVE_REST, MOVE_SLEEP_TALK, MOVE_WISH, MOVE_TACKLE}, 0, 13, 0},
+        {{MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_TACKLE, MOVE_PROTECT}, 1 | 2 | 4, 14, 0},
+        {{MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN, MOVE_METRONOME}, 0, 6, 2 | 8},
+    };
+    struct Pokemon *mons = AllocZeroed(2 * sizeof(struct Pokemon));
+    u32 compared = 0;
+    Snorlax(&mons[1], ITEM_NONE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE);
+    for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
+    {
+        const u16 *w = cases[i].moves;
         struct FrontierGcExportResult r;
-        for (u8 version = V24; version <= V26; version++)
-            for (u8 format = BATTLE_FORMAT_SINGLE; format <= BATTLE_FORMAT_ROTATION; format++)
-                EXPECT_EQ(Support(moves[i], version, format, GEN4), UNSUP_EFFECT);
-        // Beside a move of the first half: the battle is not strict because of it.
-        Snorlax(&mons[0], ITEM_NONE, MOVE_TACKLE, MOVE_WISH, moves[i], MOVE_NONE);
-        Snorlax(&mons[1], ITEM_NONE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE);
+        Snorlax(&mons[0], ITEM_NONE, w[0], w[1], w[2], w[3]);
+        for (u32 k = 0; k < MAX_MON_MOVES; k++)
+        {
+            u32 none = 0;
+            if (cases[i].noPP & (1u << k))
+                SetMonData(&mons[0], MON_DATA_PP1 + k, &none);
+        }
         Export(&r, mons, 1, BATTLE_FORMAT_SINGLE, V26, GEN4, FALSE);
         EXPECT(r.built && r.request != NULL);
         if (r.request != NULL)
-        {
-            EXPECT_EQ(r.request->player[0].mon.moves[1].unsupported, 0);
-            EXPECT_EQ(r.request->player[0].mon.moves[2].unsupported, UNSUP_EFFECT);
-        }
+            for (u32 k = 0; k < MAX_MON_MOVES; k++)
+            {
+                const BattleMove *m = &r.request->player[0].mon.moves[k];
+                if (w[k] == MOVE_SLEEP_TALK)
+                {
+                    EXPECT_EQ(m->unsupported, 0);
+                    EXPECT_EQ(m->effects[0].kind, BEFF_SLEEP_TALK);
+                    EXPECT_EQ(m->effects[0].arg0, cases[i].slots);
+                    compared++;
+                }
+                else if (w[k] != MOVE_NONE)
+                {
+                    EXPECT_EQ(m->unsupported != 0, (cases[i].unsupported >> k) & 1);
+                }
+            }
         TRY_FREE_AND_SET_NULL(r.request);
     }
+    EXPECT_EQ(compared, 9);
     Free(mons);
 }
 
-TEST("GC E8 export: the E7 gate still closes for Sleep Talk at generation 4")
+TEST("GC E8 export: the first half alone keeps Rest and Sleep Talk unsupported")
 {
     struct Pokemon *mons = AllocZeroed(2 * sizeof(struct Pokemon));
-    static const u16 seconds[] = {MOVE_SLEEP_TALK, MOVE_WISH};
-    for (u32 i = 0; i < ARRAY_COUNT(seconds); i++)
+    struct FrontierGcExportResult r;
+    Snorlax(&mons[0], ITEM_NONE, MOVE_REST, MOVE_SLEEP_TALK, MOVE_WISH, MOVE_NONE);
+    Snorlax(&mons[1], ITEM_NONE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE);
+    FrontierGcBattle_TestSetE8FirstHalf(TRUE);
+    Export(&r, mons, 1, BATTLE_FORMAT_SINGLE, V26, GEN4, FALSE);
+    FrontierGcBattle_TestSetE8FirstHalf(FALSE);
+    EXPECT(r.built && r.request != NULL);
+    if (r.request != NULL)
     {
+        EXPECT_EQ(r.request->player[0].mon.moves[0].unsupported, UNSUP_EFFECT);
+        EXPECT_EQ(r.request->player[0].mon.moves[1].unsupported, UNSUP_EFFECT);
+        EXPECT_EQ(r.request->player[0].mon.moves[2].unsupported, 0);
+    }
+    TRY_FREE_AND_SET_NULL(r.request);
+    Free(mons);
+}
+
+TEST("GC E8 export: the E7 gate opens for Sleep Talk only where it is sent")
+{
+    static const struct
+    {
+        u16 second;
+        u8 version, generation, format;
+        bool8 firstHalf, sent;
+    } cases[] = {
+        {MOVE_SLEEP_TALK, V26, GEN4, BATTLE_FORMAT_SINGLE, FALSE, TRUE},
+        {MOVE_SLEEP_TALK, V26, GEN4, BATTLE_FORMAT_DOUBLE, FALSE, TRUE},
+        {MOVE_REST, V26, GEN4, BATTLE_FORMAT_SINGLE, FALSE, TRUE},
+        {MOVE_WISH, V26, GEN4, BATTLE_FORMAT_SINGLE, FALSE, TRUE},
+        {MOVE_SLEEP_TALK, V26, GEN4, BATTLE_FORMAT_SINGLE, TRUE, FALSE},
+        {MOVE_SLEEP_TALK, V26, GEN4, BATTLE_FORMAT_TRIPLE, FALSE, FALSE},
+        {MOVE_SLEEP_TALK, V26, GEN3, BATTLE_FORMAT_SINGLE, FALSE, FALSE},
+        {MOVE_SLEEP_TALK, V25, GEN4, BATTLE_FORMAT_SINGLE, FALSE, FALSE},
+        {MOVE_SLEEP_TALK, V25, 0, BATTLE_FORMAT_SINGLE, FALSE, FALSE},
+        {MOVE_METRONOME, V26, GEN4, BATTLE_FORMAT_SINGLE, FALSE, FALSE},
+    };
+    struct Pokemon *mons = AllocZeroed(6 * sizeof(struct Pokemon));
+    for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
+    {
+        const u8 count = cases[i].format + 1;
         struct FrontierGcExportResult r;
+        for (u32 k = 0; k < 2 * count; k++)
+            Snorlax(&mons[k], ITEM_NONE, MOVE_TACKLE, MOVE_NONE, MOVE_NONE, MOVE_NONE);
         Snorlax(&mons[0], ITEM_CHOICE_SCARF, MOVE_TACKLE, MOVE_TAUNT, MOVE_ROOST, MOVE_NONE);
-        Snorlax(&mons[1], ITEM_NONE, MOVE_TACKLE, seconds[i], MOVE_NONE, MOVE_NONE);
-        Export(&r, mons, 1, BATTLE_FORMAT_SINGLE, V26, GEN4, FALSE);
-        EXPECT_EQ(r.e7State, i == 0 ? FGC_E7_OFF_MOVE : FGC_E7_SENT);
+        Snorlax(&mons[count], ITEM_NONE, MOVE_TACKLE, cases[i].second, MOVE_NONE, MOVE_NONE);
+        FrontierGcBattle_TestSetE8FirstHalf(cases[i].firstHalf);
+        Export(&r, mons, count, cases[i].format, cases[i].version, cases[i].generation, FALSE);
+        FrontierGcBattle_TestSetE8FirstHalf(FALSE);
+        EXPECT_EQ(r.e7State, cases[i].sent ? FGC_E7_SENT : FGC_E7_OFF_MOVE);
         EXPECT(r.built && r.request != NULL);
         if (r.request != NULL)
         {
-            EXPECT_EQ(r.request->player[0].mon.moves[1].unsupported, i == 0 ? UNSUP_EFFECT : 0);
-            EXPECT_EQ(r.request->player[0].mon.moves[2].unsupported, 0);  // Roost does not depend on the E7 gate
+            // Roost does not depend on the E7 gate.
+            const bool32 e8 = cases[i].version == V26 && cases[i].generation == GEN4 && count <= 2;
+            EXPECT_EQ(r.request->player[0].mon.moves[1].unsupported != 0, !cases[i].sent);
+            EXPECT_EQ(r.request->player[0].mon.moves[2].unsupported != 0, !e8);
         }
         TRY_FREE_AND_SET_NULL(r.request);
     }
@@ -221,7 +299,7 @@ TEST("GC E8 export: without a recovery move V26 is V25 relabelled")
     static const u16 leads[][5] = {
         {ITEM_LEFTOVERS, MOVE_TACKLE, MOVE_HIDDEN_POWER, MOVE_TRANSFORM, MOVE_PROTECT},
         {ITEM_CHOICE_BAND, MOVE_TACKLE, MOVE_RETURN, MOVE_NONE, MOVE_NONE},
-        {ITEM_SITRUS_BERRY, MOVE_TAUNT, MOVE_ENCORE, MOVE_TACKLE, MOVE_REST},
+        {ITEM_SITRUS_BERRY, MOVE_TAUNT, MOVE_ENCORE, MOVE_TACKLE, MOVE_REST},         // generation 3 only
         {ITEM_NONE, MOVE_TACKLE, MOVE_WISH, MOVE_NONE, MOVE_NONE},  // generation 3 only
     };
     const u32 capacity = BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES);
@@ -233,7 +311,7 @@ TEST("GC E8 export: without a recovery move V26 is V25 relabelled")
             for (u8 format = BATTLE_FORMAT_SINGLE; format <= BATTLE_FORMAT_ROTATION; format++)
             {
                 struct FrontierGcExportResult r25, r26;
-                if (i == 3 && generation == GEN4 && format <= BATTLE_FORMAT_DOUBLE)
+                if (i >= 2 && generation == GEN4 && format <= BATTLE_FORMAT_DOUBLE)
                     continue;
                 for (u32 k = 0; k < 6; k++)
                     Snorlax(&mons[k], k ? ITEM_NONE : leads[i][0], leads[i][1], leads[i][2], leads[i][3], leads[i][4]);
@@ -252,7 +330,7 @@ TEST("GC E8 export: without a recovery move V26 is V25 relabelled")
                 TRY_FREE_AND_SET_NULL(r25.request);
                 TRY_FREE_AND_SET_NULL(r26.request);
             }
-    EXPECT_EQ(compared, 30);
+    EXPECT_EQ(compared, 28);
     Free(mons);
     Free(a);
     Free(b);
