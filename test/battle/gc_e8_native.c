@@ -5,7 +5,8 @@
 #include "malloc.h"
 #include "constants/battle_frontier_mons.h"
 
-// M4-B1i GC Native check (gba-gc-extension docs/b1i-e8-first-half.md 7): each
+// M4-B1i and M4-B1j GC Native check (gba-gc-extension docs/b1i-e8-first-half.md 7,
+// b1j-e8-second-half.md 6): each
 // plan below is played by this build (the Expansion result), cut after every
 // turn n; the same Pokemon, built again outside any battle, are exported by
 // the real exporter at request V26, generation 4, strict (items and
@@ -25,7 +26,15 @@
 //   E8N_POS id=P+n b=B slot=I atk= def= seed= wish= type=a,b
 //       slot: the party index on the field (-1: nobody, or fainted); seed: the
 //       battler that regains the drain + 1; wish: the turn ends left.
+//   E8N_LIM id=P+n b=B sel=M calls=M talk=S last=ID res=ID
+//       sel: the slots the Pokemon may choose now; calls: the slots its Sleep Talk
+//       (in slot S; -1: none) may draw now if it is asleep, whichever limits hold;
+//       last, res: gLastMoves and gLastResultingMoves: after Sleep Talk, res is
+//       the move it called.
 //   E8N_CASE id=P kind=refuse req=P     the strict GC refuses the battle at the start
+//   E8N_CASE id=P kind=draw req=P calls=M bad=M     not strict: Sleep Talk's draws, the slots of moves the GC cannot run
+//   E8N_CASE id=P kind=old req=P        a V24 or V25 request of a Pokemon with recovery moves, not strict: compared
+//                                       between two GC cores, not with the game (tools/e8-native-check.sh)
 //   E8N_SETREQ set=N format=F           request id 10000 + N (Double: 20000 + N) is of newly strict sets
 // Nothing here depends on a random number except Leech Seed's accuracy (it
 // always lands here, as every move does in a battle test; the checker takes
@@ -46,6 +55,7 @@ struct E8Mon
     u16 hp, maxHp, attack, defense, speed;
     u16 status;
     u16 moves[MAX_MON_MOVES];
+    u8 noPP;                            // the slots (bits) that start without PP
 };
 struct E8Plan
 {
@@ -533,6 +543,458 @@ static const struct E8Plan sPlans[] = {
      {{0}}},
 };
 
+// M4-B1j: Rest and Sleep Talk. The slot Sleep Talk calls is the one thing random here
+// that both sides draw (each with its own numbers): E8N_LIM says which it was.
+static const struct E8Plan sSleepPlans[] = {
+    // Rest: two turns lost, the third acts; a full Rest again fails at full HP.
+    {7540, BATTLE_FORMAT_SINGLE, 1, 5,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Rest over a burn, then the bench and back: the counter waits there.
+    {7550, BATTLE_FORMAT_SINGLE, 2, 8,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_BURN, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 0, NO, NO}, {SW(1), 0, NO, NO}, {0, 0, NO, NO}, {SW(0), 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}},
+     {{0}}},
+    // The same bench with a sleep of another cause (counter 3 as well).
+    {7560, BATTLE_FORMAT_SINGLE, 2, 6,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(3), {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{1, 0, NO, NO}, {SW(1), 0, NO, NO}, {0, 0, NO, NO}, {SW(0), 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}},
+     {{0}}},
+    // Rest at full HP with poison: fails, works on the next turn, the poison gone.
+    {7570, BATTLE_FORMAT_SINGLE, 1, 5,
+     {
+         {SPECIES_PIDGEOT, ABILITY_KEEN_EYE, ITEM_NONE, 320, 320, 100, 100, 100, STATUS1_POISON, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}},
+     {{0}}},
+    // Rest over bad poison and a paralysis-free fail on Electric Terrain, until the terrain ends.
+    {7580, BATTLE_FORMAT_SINGLE, 1, 7,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 10, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 100, STATUS1_NONE, {MOVE_ELECTRIC_TERRAIN, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {0, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Misty Terrain stops a user on the ground, not a flying one.
+    {7590, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 100, 400, 100, 100, 10, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 200, 600, 100, 100, 100, STATUS1_NONE, {MOVE_MISTY_TERRAIN, MOVE_REST, MOVE_HARDEN}},
+     },
+     {{1, 0, NO, NO}, {0, 1, NO, NO}, {1, 1, NO, NO}, {1, 2, NO, NO}},
+     {{0}}},
+    // Insomnia: Rest fails, nothing changes.
+    {7600, BATTLE_FORMAT_SINGLE, 1, 2,
+     {
+         {SPECIES_HOOTHOOT, ABILITY_INSOMNIA, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 0, NO, NO}},
+     {{0}}},
+    // Chesto Berry: awake at once.
+    {7610, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_CHESTO_BERRY, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Lum Berry over a burn: Rest needs its sleep only once.
+    {7620, BATTLE_FORMAT_SINGLE, 1, 2,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_LUM_BERRY, 50, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 0, NO, NO}},
+     {{0}}},
+    // Rest while seeded, with Leftovers: the drain goes on asleep.
+    {7630, BATTLE_FORMAT_SINGLE, 1, 5,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_LEFTOVERS, 100, 320, 100, 100, 10, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 600, 100, 100, 100, STATUS1_NONE, {MOVE_LEECH_SEED, MOVE_HARDEN}},
+     },
+     {{1, 0, NO, NO}, {0, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Rest against Pain Split: the healed HP is shared.
+    {7640, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 600, 100, 100, 10, STATUS1_NONE, {MOVE_PAIN_SPLIT, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // A Wish made before Rest comes while asleep, for nothing at full HP.
+    {7650, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_WISH, MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 600, 100, 100, 10, STATUS1_NONE, {MOVE_PAIN_SPLIT, MOVE_HARDEN}},
+     },
+     {{0, 1, NO, NO}, {1, 0, NO, NO}, {2, 1, NO, NO}, {2, 1, NO, NO}},
+     {{0}}},
+    // Rest is Encored, and Encore holds it asleep.
+    {7660, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_ENCORE, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 1, NO, NO}, {0, 1, NO, NO}, {0, 1, NO, NO}},
+     {{0}}},
+    // Taunt before Rest: nothing but an attack can be chosen.
+    {7670, BATTLE_FORMAT_SINGLE, 1, 5,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 10, STATUS1_NONE, {MOVE_REST, MOVE_EARTHQUAKE}},
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 300, 600, 100, 100, 100, STATUS1_NONE, {MOVE_TAUNT, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {0, 1, NO, NO}},
+     {{0}}},
+    // Sleep Talk with one candidate: three calls, then awake it fails; an awake use fails too.
+    {7680, BATTLE_FORMAT_SINGLE, 1, 6,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}, {1, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Two sleepers, three candidates each.
+    {7690, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE, MOVE_WISH}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_WISH, MOVE_RECOVER, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // A candidate without PP is called like the others; the caller alone pays.
+    {7700, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE}, 6},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // The chosen move without PP cannot be chosen asleep; Sleep Talk calls it.
+    {7710, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_SWORDS_DANCE, MOVE_HARDEN}, 2},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {2, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // No candidate: Sleep Talk fails and pays.
+    {7720, BATTLE_FORMAT_SINGLE, 1, 2,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_FLY, MOVE_SOLAR_BEAM}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // A charging move is no candidate beside one that is.
+    {7730, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_FLY, MOVE_HARDEN, MOVE_SOLAR_BEAM}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Rest, then Sleep Talk with Rest itself a candidate (it fails asleep), then awake.
+    {7740, BATTLE_FORMAT_SINGLE, 1, 5,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}, {1, 0, NO, NO}, {2, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk on the wake-up turn after a switch.
+    {7750, BATTLE_FORMAT_SINGLE, 2, 5,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(2), {MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {SW(1), 0, NO, NO}, {SW(0), 0, NO, NO}, {0, 0, NO, NO}, {1, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk calls Wish: due on the next turn, a second one fails, a third works.
+    {7760, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 900, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_WISH, MOVE_HARDEN}, 4},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}, {2, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk calls Wish alone; the replacement gets it.
+    {7770, BATTLE_FORMAT_SINGLE, 2, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 800, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_WISH}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 10, 900, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {SW(1), 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk calls Pain Split, stopped by a Substitute afterwards.
+    {7780, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 10, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_PAIN_SPLIT}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 100, STATUS1_NONE, {MOVE_HARDEN, MOVE_SUBSTITUTE}},
+     },
+     {{0, 0, NO, NO}, {0, 1, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk calls Strength Sap.
+    {7790, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 900, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_STRENGTH_SAP}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 150, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk calls Leech Seed: once, then it fails.
+    {7800, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 900, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_LEECH_SEED}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk calls Roost: on the ground for Earthquake.
+    {7810, BATTLE_FORMAT_SINGLE, 2, 2,
+     {
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 100, 400, 100, 1, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_ROOST}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 400, 400, 300, 100, 10, STATUS1_NONE, {MOVE_EARTHQUAKE, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 1, NO, NO}},
+     {{1, 0, 0, 0}, {0, 0, 0, 0}}},
+    // Sleep Talk calls Protect: the attack does not reach it.
+    {7820, BATTLE_FORMAT_SINGLE, 1, 1,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 1, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_PROTECT}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 400, 400, 300, 100, 10, STATUS1_NONE, {MOVE_EARTHQUAKE, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}},
+     {{0}}},
+    // Sleep Talk calls a priority move at its own place: the foe's attack comes first.
+    {7830, BATTLE_FORMAT_SINGLE, 2, 2,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 300, 1, 10, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_EXTREME_SPEED}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 20, 300, 1, 100, STATUS1_NONE, {MOVE_HARDEN, MOVE_EARTHQUAKE}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 1, NO, NO}, {0, 0, NO, NO}},
+     {{1, 0, 0, 0}, {0, 0, 0, 0}}},
+    // Sleep Talk calls a pivot-free knock-out; the replacement goes on.
+    {7840, BATTLE_FORMAT_SINGLE, 2, 2,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 300, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_EARTHQUAKE}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 20, 100, 1, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0, 1, 0, 0}, {0, 0, 0, 0}}},
+    // Everything of the pair and the first half, for eight turns.
+    {7850, BATTLE_FORMAT_SINGLE, 1, 8,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_LEFTOVERS, 100, 480, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_LEECH_SEED, MOVE_WISH}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 400, 640, 90, 100, 10, STATUS1_NONE, {MOVE_PAIN_SPLIT, MOVE_STRENGTH_SAP, MOVE_HARDEN}},
+     },
+     {{0, 2, NO, NO}, {1, 0, NO, NO}, {1, 1, NO, NO}, {2, 0, NO, NO}, {0, 1, NO, NO}, {1, 0, NO, NO}, {1, 2, NO, NO}, {3, 2, NO, NO}},
+     {{0}}},
+    // Two sleepers with the first half to call.
+    {7860, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 480, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_PAIN_SPLIT, MOVE_LEECH_SEED, MOVE_STRENGTH_SAP}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 400, 640, 90, 100, 10, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_WISH, MOVE_PAIN_SPLIT, MOVE_REST}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Choice Band: locked into Sleep Talk, free to call; awake it can only fail.
+    {7870, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_CHOICE_BAND, 100, 400, 100, 100, 60, STATUS1_SLEEP_TURN(3), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 80, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Choice Specs: locked into Sleep Talk, free to call; awake it can only fail.
+    {7880, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_CHOICE_SPECS, 100, 400, 100, 100, 60, STATUS1_SLEEP_TURN(3), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 80, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Choice Scarf: locked into Sleep Talk, free to call; awake it can only fail.
+    {7890, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_CHOICE_SCARF, 100, 400, 100, 100, 60, STATUS1_SLEEP_TURN(3), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 80, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Choice Scarf locked into Rest: Sleep Talk cannot be chosen.
+    {7900, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_CHOICE_SCARF, 100, 400, 100, 100, 60, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 80, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}, {0, 0, NO, NO}},
+     {{0}}},
+    // Assault Vest: neither Rest nor Sleep Talk can be chosen; asleep, the attack is lost.
+    {7910, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_ASSAULT_VEST, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(3), {MOVE_SLEEP_TALK, MOVE_REST, MOVE_EARTHQUAKE}},
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{2, 0, NO, NO}, {2, 0, NO, NO}, {2, 0, NO, NO}},
+     {{0}}},
+    // Taunt stops a chosen Sleep Talk and takes it away; the calls lose their status moves.
+    {7920, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 10, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_EARTHQUAKE, MOVE_HARDEN}},
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 300, 600, 100, 100, 100, STATUS1_NONE, {MOVE_TAUNT, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Taunt after Sleep Talk: only the attack is left, and stays a candidate.
+    {7930, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_EARTHQUAKE, MOVE_HARDEN}},
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_TAUNT, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Encore fails on Sleep Talk.
+    {7940, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_ENCORE, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 1, NO, NO}, {1, 0, NO, NO}},
+     {{0}}},
+    // Encore into Rest: the only slot, asleep too.
+    {7950, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_ENCORE, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {0, 1, NO, NO}, {0, 1, NO, NO}, {0, 1, NO, NO}},
+     {{0}}},
+    // Disable takes Sleep Talk, not the move it called.
+    {7960, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_DISABLE, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Disable on Rest: no longer a candidate.
+    {7970, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_DISABLE, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Disable on the only candidate: Sleep Talk fails and pays.
+    {7980, BATTLE_FORMAT_SINGLE, 1, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_FLY}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_DISABLE, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Torment: Sleep Talk is the last move, whatever it called; Rest no candidate right after itself.
+    {7990, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_TORMENT, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {2, 1, NO, NO}, {1, 1, NO, NO}},
+     {{0}}},
+    // Torment on a sleeper: Sleep Talk every other turn.
+    {8000, BATTLE_FORMAT_SINGLE, 1, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 10, STATUS1_NONE, {MOVE_TORMENT, MOVE_HARDEN}},
+     },
+     {{0, 0, NO, NO}, {1, 1, NO, NO}, {0, 1, NO, NO}, {2, 1, NO, NO}},
+     {{0}}},
+    // Rest and Sleep Talk on both sides of a Double.
+    {8010, BATTLE_FORMAT_DOUBLE, 2, 4,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, STATUS1_NONE, {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 50, 400, 100, 100, 90, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_WISH}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 80, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_HARDEN, MOVE_SWORDS_DANCE}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 600, 100, 100, 70, STATUS1_NONE, {MOVE_REST, MOVE_HARDEN}},
+     },
+     {{0, 0, 0, 0}, {1, 0, 0, 1}, {1, 0, 0, 1}, {2, 0, 1, 1}},
+     {{0}}},
+    // Sleep Talk calls a single-target move: either foe.
+    {8020, BATTLE_FORMAT_DOUBLE, 2, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 1, 900, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_STRENGTH_SAP}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 90, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 61, 100, 20, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 203, 100, 10, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
+     {{0}}},
+    // Sleep Talk calls Pain Split and Leech Seed against two foes.
+    {8030, BATTLE_FORMAT_DOUBLE, 2, 3,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 10, 900, 100, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_PAIN_SPLIT, MOVE_LEECH_SEED}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 90, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 20, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 500, 700, 100, 100, 10, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
+     {{0}}},
+    // Sleep Talk calls Earthquake: both foes fall, the flying ally stands.
+    {8040, BATTLE_FORMAT_DOUBLE, 3, 2,
+     {
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 300, 100, 100, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_EARTHQUAKE}},
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 200, 400, 100, 100, 90, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 100, 100, 50, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 20, 100, 1, 20, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 20, 100, 1, 10, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 300, 600, 100, 100, 5, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, 0, 0}, {0, 0, 0, NO}},
+     {{0, 2, 0, 0}, {0, 0, 0, 0}}},
+    // Sleep Talk with one foe standing: always that one.
+    {8050, BATTLE_FORMAT_DOUBLE, 2, 3,
+     {
+         {SPECIES_SKARMORY, ABILITY_KEEN_EYE, ITEM_NONE, 1, 900, 100, 100, 50, STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_STRENGTH_SAP}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 300, 600, 300, 100, 90, STATUS1_NONE, {MOVE_EARTHQUAKE, MOVE_HARDEN}},
+         {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 20, 20, 100, 1, 95, STATUS1_NONE, {MOVE_HARDEN}},
+         {SPECIES_LATIAS, ABILITY_LEVITATE, ITEM_NONE, 300, 600, 203, 100, 10, STATUS1_NONE, {MOVE_HARDEN}},
+     },
+     {{0, 0, 0, 0}, {0, 1, NO, 0}, {0, 1, NO, 0}},
+     {{0}}},
+};
+
+static u32 StartPP(const struct E8Mon *m, u32 slot)
+{
+    return m->moves[slot] == MOVE_NONE || (m->noPP & (1u << slot)) ? 0 : GetMovePP(m->moves[slot]);
+}
+
 static void SetUpMon(const struct E8Mon *m)
 {
     Ability(m->ability);
@@ -545,7 +1007,10 @@ static void SetUpMon(const struct E8Mon *m)
     Item(m->item);
     if (m->status)
         Status1(m->status);
-    Moves(m->moves[0], m->moves[1], m->moves[2], m->moves[3]);
+    if (m->noPP)
+        MovesWithPP({m->moves[0], StartPP(m, 0)}, {m->moves[1], StartPP(m, 1)}, {m->moves[2], StartPP(m, 2)}, {m->moves[3], StartPP(m, 3)});
+    else
+        Moves(m->moves[0], m->moves[1], m->moves[2], m->moves[3]);
 }
 
 // One turn of the plan. party: who stands at each battler (updated here).
@@ -585,6 +1050,32 @@ static void PlanTurn(const struct E8Plan *s, u32 t, u8 *party)
 static u32 MovePP(struct Pokemon *mon, const struct E8Mon *planned, u32 slot)
 {
     return planned->moves[slot] == MOVE_NONE ? 0 : GetMonData(mon, MON_DATA_PP1 + slot);
+}
+
+// What the battler may choose, and what its Sleep Talk may draw (GetSleepTalkMove's
+// own question), asked by the game's functions after the last turn.
+static void PrintLimits(const struct E8Plan *s, u32 id, u32 b)
+{
+    const struct BattlePokemon *mon = &gBattleMons[b];
+    const struct E8Mon *m = &s->mons[(b & 1) * s->count + gBattlerPartyIndexes[b]];
+    u32 planned = 0, banned = 0, sel = 0, calls = 0;
+    s32 talk = -1;
+    if (mon->hp != 0)
+    {
+        for (u32 k = 0; k < MAX_MON_MOVES; k++)
+        {
+            planned |= (m->moves[k] != MOVE_NONE) << k;
+            if (m->moves[k] == MOVE_SLEEP_TALK)
+                talk = k;
+            if (IsMoveSleepTalkBanned(mon->moves[k]) || gBattleMoveEffects[GetMoveEffect(mon->moves[k])].twoTurnEffect)
+                banned |= 1u << k;
+        }
+        sel = ~CheckMoveLimitations(b, 0, MOVE_LIMITATIONS_ALL) & planned;
+        if (talk >= 0)
+            calls = ~CheckMoveLimitations(b, banned, ~(MOVE_LIMITATION_PP | MOVE_LIMITATION_CHOICE_ITEM | MOVE_LIMITATION_UNUSABLE)) & planned;
+    }
+    Test_MgbaPrintf("E8N_LIM id=%d b=%d sel=%d calls=%d talk=%d last=%d res=%d", id, b, sel, calls, talk, gLastMoves[b],
+                    gLastResultingMoves[b]);
 }
 
 static void PrintState(const struct E8Plan *s, u32 turns)
@@ -630,6 +1121,8 @@ static void PrintState(const struct E8Plan *s, u32 turns)
                             mon->statStages[STAT_DEF] - DEFAULT_STAT_STAGE, mon->volatiles.leechSeed,
                             gBattleStruct->wish[b].counter, mon->types[0], mon->types[1]);
     }
+    for (u32 b = 0; b < battlers; b++)
+        PrintLimits(s, id, b);
     Test_MgbaPrintf("E8N_CASE id=%d kind=play req=%d turns=%d end=%d want=%d plan=%s", id, s->id,
                     gBattleResults.battleTurnCounter, !alive[0] || !alive[1], turns, plan);
 }
@@ -673,19 +1166,63 @@ DOUBLE_BATTLE_TEST("GC E8 native: recovery moves in Double, turn by turn")
         for (u32 t = 0; t < turns; t++)
             TURN { PlanTurn(s, t, party); }
     } THEN {
-        EXPECT_GE(gBattleResults.battleTurnCounter + 1, turns);
+        EXPECT_GE(gBattleResults.battleTurnCounter + 1, turns);  // the checker compares it exactly
+        PrintState(s, turns);
+    }
+}
+
+SINGLE_BATTLE_TEST("GC E8 native: Rest and Sleep Talk in Single, turn by turn")
+{
+    u32 c = 0, turns = 0;
+    for (u32 k = 0; k < ARRAY_COUNT(sSleepPlans); k++)
+        for (u32 n = 1; sSleepPlans[k].format == BATTLE_FORMAT_SINGLE && n <= sSleepPlans[k].turns; n++)
+            PARAMETRIZE { c = k; turns = n; }
+    const struct E8Plan *s = &sSleepPlans[c];
+    GIVEN {
+        for (u32 k = 0; k < s->count; k++)
+            PLAYER(s->mons[k].species) { SetUpMon(&s->mons[k]); }
+        for (u32 k = 0; k < s->count; k++)
+            OPPONENT(s->mons[s->count + k].species) { SetUpMon(&s->mons[s->count + k]); }
+    } WHEN {
+        u8 party[MAX_BATTLERS_COUNT] = {0, 0, 1, 1};
+        for (u32 t = 0; t < turns; t++)
+            TURN { PlanTurn(s, t, party); }
+    } THEN {
+        EXPECT_GE(gBattleResults.battleTurnCounter + 1, turns);  // the checker compares it exactly
+        PrintState(s, turns);
+    }
+}
+
+DOUBLE_BATTLE_TEST("GC E8 native: Rest and Sleep Talk in Double, turn by turn")
+{
+    u32 c = 0, turns = 0;
+    for (u32 k = 0; k < ARRAY_COUNT(sSleepPlans); k++)
+        for (u32 n = 1; sSleepPlans[k].format == BATTLE_FORMAT_DOUBLE && n <= sSleepPlans[k].turns; n++)
+            PARAMETRIZE { c = k; turns = n; }
+    const struct E8Plan *s = &sSleepPlans[c];
+    GIVEN {
+        for (u32 k = 0; k < s->count; k++)
+            PLAYER(s->mons[k].species) { SetUpMon(&s->mons[k]); }
+        for (u32 k = 0; k < s->count; k++)
+            OPPONENT(s->mons[s->count + k].species) { SetUpMon(&s->mons[s->count + k]); }
+    } WHEN {
+        u8 party[MAX_BATTLERS_COUNT] = {0, 0, 1, 1};
+        for (u32 t = 0; t < turns; t++)
+            TURN { PlanTurn(s, t, party); }
+    } THEN {
+        EXPECT_GE(gBattleResults.battleTurnCounter + 1, turns);  // the checker compares it exactly
         PrintState(s, turns);
     }
 }
 
 // ------------------------------------------------- the requests (no battle)
 
-static bool32 PrintRequest(u32 id, struct Pokemon *mons, u8 count, u8 format, u8 version, u8 generation)
+static bool32 PrintRequestAs(u32 id, struct Pokemon *mons, u8 count, u8 format, u8 version, u8 generation, bool8 strict)
 {
     struct FrontierGcExportResult r;
     bool32 built;
     const struct FrontierGcExportTest t = {
-        .roster = version, .format = format, .count = count, .strictItems = TRUE, .strictAll = TRUE, .mons = mons,
+        .roster = version, .format = format, .count = count, .strictItems = strict, .strictAll = strict, .mons = mons,
     };
     FrontierGcBattle_TestSetExportGeneration(generation);
     FrontierGcBattle_TestExport(&t, &r);
@@ -724,6 +1261,11 @@ static bool32 PrintRequest(u32 id, struct Pokemon *mons, u8 count, u8 format, u8
     return built;
 }
 
+static bool32 PrintRequest(u32 id, struct Pokemon *mons, u8 count, u8 format, u8 version, u8 generation)
+{
+    return PrintRequestAs(id, mons, count, format, version, generation, TRUE);
+}
+
 static void BuildMon(struct Pokemon *mon, const struct E8Mon *m)
 {
     u8 num = 0;
@@ -739,7 +1281,14 @@ static void BuildMon(struct Pokemon *mon, const struct E8Mon *m)
     EXPECT_EQ(GetMonAbility(mon), m->ability);
     SetMonData(mon, MON_DATA_HELD_ITEM, &m->item);
     for (u32 k = 0; k < MAX_MON_MOVES; k++)
+    {
         SetMonMoveSlot(mon, m->moves[k], k);
+        if (m->noPP & (1u << k))
+        {
+            v = 0;
+            SetMonData(mon, MON_DATA_PP1 + k, &v);
+        }
+    }
 #define SET(x, data) v = (x); SetMonData(mon, data, &v);
     SET(m->maxHp, MON_DATA_MAX_HP)
     SET(m->hp, MON_DATA_HP)
@@ -757,7 +1306,10 @@ TEST("GC E8 native: the requests of the plans")
     static const struct E8Mon wish = {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, 0,
                                       {MOVE_WISH, MOVE_HARDEN}};
     static const struct E8Mon rest = {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100, 0,
-                                      {MOVE_WISH, MOVE_REST}};
+                                      {MOVE_REST, MOVE_SLEEP_TALK, MOVE_HARDEN}};
+    // Snore is a candidate that the GC does not run; Metronome is none.
+    static const struct E8Mon snore = {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 100, 400, 100, 100, 100,
+                                       STATUS1_SLEEP_TURN(4), {MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN, MOVE_METRONOME}};
     static const struct E8Mon plain = {SPECIES_SNORLAX, ABILITY_IMMUNITY, ITEM_NONE, 400, 400, 100, 100, 10, 0,
                                        {MOVE_HARDEN}};
     static const struct
@@ -766,23 +1318,27 @@ TEST("GC E8 native: the requests of the plans")
         const struct E8Mon *lead;
         u8 count, format, version, generation;
     } refused[] = {
-        // Rest is not run (the second half), Rotation has no E8 record, and
-        // neither V25 nor generation 3 sends one: the strict GC refuses.
-        {7900, &rest, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8},
-        {7901, &wish, 3, BATTLE_FORMAT_ROTATION, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8},
-        {7902, &wish, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_SWITCH_ORDER, FGC_EXPORT_GENERATION_E8},
-        {7903, &wish, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E7},
+        // A candidate of Sleep Talk that the GC cannot run; Rotation and Triple have no
+        // E8 record, and neither V25 nor generation 3 sends one: the strict GC refuses.
+        {8900, &snore, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8},
+        {8901, &wish, 3, BATTLE_FORMAT_ROTATION, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8},
+        {8902, &wish, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_SWITCH_ORDER, FGC_EXPORT_GENERATION_E8},
+        {8903, &wish, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E7},
+        {8904, &rest, 3, BATTLE_FORMAT_ROTATION, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8},
+        {8905, &rest, 3, BATTLE_FORMAT_TRIPLE, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8},
+        {8906, &rest, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_SWITCH_ORDER, FGC_EXPORT_GENERATION_E8},
+        {8907, &rest, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E7},
     };
 
-    for (u32 i = 0; i < ARRAY_COUNT(sPlans); i++)
+    for (u32 i = 0; i < ARRAY_COUNT(sPlans) + ARRAY_COUNT(sSleepPlans); i++)
     {
-        for (u32 k = 0; k < 2 * sPlans[i].count; k++)
-            BuildMon(&mons[k], &sPlans[i].mons[k]);
-        built += PrintRequest(sPlans[i].id, mons, sPlans[i].count, sPlans[i].format, BATTLE_APP_VERSION_RECOVERY,
-                              FGC_EXPORT_GENERATION_E8);
+        const struct E8Plan *s = i < ARRAY_COUNT(sPlans) ? &sPlans[i] : &sSleepPlans[i - ARRAY_COUNT(sPlans)];
+        for (u32 k = 0; k < 2 * s->count; k++)
+            BuildMon(&mons[k], &s->mons[k]);
+        built += PrintRequest(s->id, mons, s->count, s->format, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8);
         requests++;
     }
-    EXPECT_EQ(built, ARRAY_COUNT(sPlans));
+    EXPECT_EQ(built, ARRAY_COUNT(sPlans) + ARRAY_COUNT(sSleepPlans));
     for (u32 i = 0; i < ARRAY_COUNT(refused); i++)
     {
         for (u32 k = 0; k < 2 * refused[i].count; k++)
@@ -792,13 +1348,19 @@ TEST("GC E8 native: the requests of the plans")
         Test_MgbaPrintf("E8N_CASE id=%d kind=refuse req=%d", refused[i].id, refused[i].id);
         requests++;
     }
+    // Not strict: Snore stays in the draw, half of the time, and fails there.
+    BuildMon(&mons[0], &snore);
+    BuildMon(&mons[1], &plain);
+    EXPECT(PrintRequestAs(8950, mons, 1, BATTLE_FORMAT_SINGLE, BATTLE_APP_VERSION_RECOVERY, FGC_EXPORT_GENERATION_E8, FALSE));
+    Test_MgbaPrintf("E8N_CASE id=8950 kind=draw req=8950 calls=6 bad=2");
+    requests++;
     Test_MgbaPrintf("E8N_REQUESTS count=%d", requests);
     Free(mons);
 }
 
 // ------------------------------------------------- the newly strict sets
 
-static bool32 HasFirstHalfMove(struct Pokemon *mon)
+static bool32 HasRecoveryMove(struct Pokemon *mon)
 {
     for (u32 m = 0; m < MAX_MON_MOVES; m++)
         switch (GetMonData(mon, MON_DATA_MOVE1 + m))
@@ -808,6 +1370,8 @@ static bool32 HasFirstHalfMove(struct Pokemon *mon)
         case MOVE_PAIN_SPLIT:
         case MOVE_STRENGTH_SAP:
         case MOVE_LEECH_SEED:
+        case MOVE_REST:
+        case MOVE_SLEEP_TALK:
             return TRUE;
         default:
             break;
@@ -835,7 +1399,7 @@ static bool32 StrictAtV26(struct Pokemon *mons)
     return run;
 }
 
-// Real sets with the five moves, all of each set simulated: a Single of every
+// Real sets with the seven moves, all of each set simulated: a Single of every
 // one against the one before it in the chunk (the first: against itself), and
 // a Double of four in a row. The GC plays them with its own AI.
 #define SETS_CHUNK 255
@@ -850,7 +1414,7 @@ TEST("GC E8 native: battles of the newly strict Battle Frontier sets")
     for (u32 set = chunk * SETS_CHUNK; set < (chunk + 1) * SETS_CHUNK && set < NUM_FRONTIER_MONS; set++)
     {
         CreateFacilityMon(&gBattleFrontierMons[set], 50, 31, 0x12345678, 0, &mons[0]);
-        if (!HasFirstHalfMove(&mons[0]))
+        if (!HasRecoveryMove(&mons[0]))
             continue;
         mons[1] = mons[0];
         if (!StrictAtV26(mons))
@@ -874,5 +1438,36 @@ TEST("GC E8 native: battles of the newly strict Battle Frontier sets")
         }
     }
     Test_MgbaPrintf("E8N_SETREQUESTS chunk=%d sets=%d count=%d", chunk, found, requests);
+    Free(mons);
+}
+
+// The same sets as battles of today send them (V24 and V25, generation 3, not
+// strict): their recovery moves are unsupported, their E7 items or moves may be
+// closed by the gate. Two GC cores must play them alike.
+#define OLD_EVERY 7
+TEST("GC E8 native: older requests of sets with recovery moves")
+{
+    u32 chunk, found = 0, requests = 0;
+    struct Pokemon *mons = AllocZeroed(2 * sizeof(struct Pokemon));
+    for (chunk = 0; chunk < 8; chunk++)
+        PARAMETRIZE_LABEL("%d", chunk) {}
+    chunk = gFunctionTestRunnerState->runParameter;
+    for (u32 set = chunk * SETS_CHUNK; set < (chunk + 1) * SETS_CHUNK && set < NUM_FRONTIER_MONS; set++)
+    {
+        CreateFacilityMon(&gBattleFrontierMons[set], 50, 31, 0x12345678, 0, &mons[0]);
+        if (!HasRecoveryMove(&mons[0]) || found++ % OLD_EVERY != 0)
+            continue;
+        mons[1] = mons[0];
+        for (u32 version = BATTLE_APP_VERSION_ACTION_LIMITS; version <= BATTLE_APP_VERSION_SWITCH_ORDER; version++)
+            for (u32 strict = 0; strict < 2; strict++)
+            {
+                const u32 id = 30000 + 10000 * (version - BATTLE_APP_VERSION_ACTION_LIMITS) + 5000 * strict + set;
+                PrintRequestAs(id, mons, 1, BATTLE_FORMAT_SINGLE, version, FGC_EXPORT_GENERATION_E7, strict);
+                Test_MgbaPrintf("E8N_CASE id=%d kind=old req=%d strict=%d", id, id, strict);
+                requests++;
+            }
+    }
+    Test_MgbaPrintf("E8N_OLDREQUESTS chunk=%d sets=%d count=%d", chunk, found, requests);
+    EXPECT_GT(requests, 0);
     Free(mons);
 }
