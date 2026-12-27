@@ -3,7 +3,8 @@
 
 // M4-B1h (gba-gc-extension docs/b1h-e8-reference.md): the 14 planned Expansion
 // references of the second half of E8, Rest and Sleep Talk (Z1-Z14), and the
-// six random-number references (N1-N6), which are counted apart. The row id is
+// six random-number references (N1-N6), which are counted apart; and three rows
+// of M4-B1j on what overlaps (Y1-Y3), not among the 57 either. The row id is
 // the first word after "GC E8". Rules as in gc_e8_recovery_reference.c: each
 // case prints "E8ROW <row> ..." before its EXPECTs.
 
@@ -657,5 +658,93 @@ SINGLE_BATTLE_TEST("GC E8 N6 random numbers: a called move rolls its own accurac
         TURN { MOVE(player, MOVE_SLEEP_TALK); }
     } SCENE {
         HP_BAR(opponent);
+    }
+}
+
+// ------------------------------------------- M4-B1j: what overlaps, and in which order
+
+// Several reasons to fail at once (gba-gc-extension docs/b1j-e8-second-half.md 2):
+// asleep, then full HP, then the ability (it alone shows itself), then the terrain.
+SINGLE_BATTLE_TEST("GC E8 Y1 Rest: the first reason to fail is the one that is told")
+{
+    u32 hp = 0, status = 0;
+    bool32 popup = FALSE;
+    PARAMETRIZE { hp = 320; status = 0;      popup = FALSE; }  // full HP, Insomnia, terrain
+    PARAMETRIZE { hp = 100; status = 0;      popup = TRUE; }   // Insomnia, terrain
+    PARAMETRIZE { hp = 320; status = SLP(4); popup = FALSE; }  // asleep, full HP, terrain
+    PARAMETRIZE { hp = 100; status = SLP(4); popup = FALSE; }  // asleep, terrain
+    GIVEN {
+        PLAYER(status ? SPECIES_WOBBUFFET : SPECIES_HOOTHOOT) { Ability(status ? ABILITY_TELEPATHY : ABILITY_INSOMNIA); HP(hp); MaxHP(320); Status1(status); Speed(10); MovesWithPP({status ? MOVE_SLEEP_TALK : MOVE_REST, 5}, {status ? MOVE_REST : MOVE_NONE, 5}); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(100); Moves(MOVE_ELECTRIC_TERRAIN); }
+    } WHEN {
+        TURN { MOVE(opponent, MOVE_ELECTRIC_TERRAIN); MOVE(player, status ? MOVE_SLEEP_TALK : MOVE_REST); }
+    } SCENE {
+        ANIMATION(ANIM_TYPE_MOVE, MOVE_ELECTRIC_TERRAIN, opponent);
+        if (popup)
+            ABILITY_POPUP(player, ABILITY_INSOMNIA);
+        else
+            NOT ABILITY_POPUP(player);
+        NONE_OF {
+            ANIMATION(ANIM_TYPE_MOVE, MOVE_REST, player);
+            HP_BAR(player);
+        }
+    } THEN {
+        Test_MgbaPrintf("E8ROW Y1 hp0=%d status0=%d hp=%d status=%d pp=%d,%d", hp, status, player->hp, player->status1, player->pp[0], player->pp[1]);
+        EXPECT_EQ(player->hp, hp);
+        EXPECT_EQ(player->status1, status ? SLP(3) : 0);
+        EXPECT_EQ(player->pp[0], 4);
+        if (status)
+            EXPECT_EQ(player->pp[1], 5);
+    }
+}
+
+// The same counter (3) from Rest and from another cause: which turns are lost, with
+// two turns on the bench between them, and what the turns that act leave behind.
+SINGLE_BATTLE_TEST("GC E8 Y2 Rest: its sleep and another one lose the same turns")
+{
+    bool32 rest = FALSE;
+    u32 turns = 0;
+    for (u32 r = 0; r < 2; r++)
+        for (u32 n = 1; n <= 3; n++)
+            PARAMETRIZE { rest = r; turns = n; }
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { HP(100); MaxHP(320); Status1(rest ? 0 : SLP(3)); Speed(100); MovesWithPP({MOVE_REST, 5}, {MOVE_HARDEN, 30}); }
+        PLAYER(SPECIES_WYNAUT) { Speed(100); Moves(MOVE_CELEBRATE); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(10); Moves(MOVE_CELEBRATE); }
+    } WHEN {
+        if (rest) TURN { MOVE(player, MOVE_REST); }
+        TURN { SWITCH(player, 1); }
+        TURN { MOVE(player, MOVE_CELEBRATE); }
+        TURN { SWITCH(player, 0); }
+        for (u32 n = 0; n < turns; n++)
+            TURN { MOVE(player, MOVE_HARDEN); }
+    } THEN {
+        // Two turns lost, the third acts.
+        Test_MgbaPrintf("E8ROW Y2 rest=%d turns=%d hp=%d status=%d pp=%d def=%d", rest, turns, player->hp, player->status1, player->pp[1], player->statStages[STAT_DEF]);
+        EXPECT_EQ(player->hp, rest ? 320 : 100);
+        EXPECT_EQ(player->status1, SLP(3 - turns));
+        EXPECT_EQ(player->pp[1], turns == 3 ? 29 : 30);
+        EXPECT_EQ(player->statStages[STAT_DEF], DEFAULT_STAT_STAGE + (turns == 3));
+    }
+}
+
+// Protect called by Sleep Talk is a use of Protect: the next call may fail.
+SINGLE_BATTLE_TEST("GC E8 Y3 Sleep Talk: a called Protect counts for the next one")
+{
+    u32 turns = 0;
+    PARAMETRIZE { turns = 1; }
+    PARAMETRIZE { turns = 2; }
+    GIVEN {
+        PLAYER(SPECIES_WOBBUFFET) { HP(300); MaxHP(320); Status1(SLP(5)); Speed(100); MovesWithPP({MOVE_SLEEP_TALK, 10}, {MOVE_PROTECT, 10}); }
+        OPPONENT(SPECIES_WYNAUT) { Speed(10); Moves(MOVE_TACKLE); }
+    } WHEN {
+        for (u32 n = 0; n < turns; n++)
+            TURN { MOVE(player, MOVE_SLEEP_TALK, WITH_RNG(RNG_PROTECT_FAIL, 2)); MOVE(opponent, MOVE_TACKLE); }
+    } THEN {
+        Test_MgbaPrintf("E8ROW Y3 turns=%d hp=%d uses=%d pp=%d,%d", turns, player->hp, player->volatiles.consecutiveMoveUses, player->pp[0], player->pp[1]);
+        EXPECT_EQ(player->hp == 300, turns == 1);
+        EXPECT_EQ(player->volatiles.consecutiveMoveUses != 0, turns == 1);
+        EXPECT_EQ(player->pp[0], 10 - turns);
+        EXPECT_EQ(player->pp[1], 10);
     }
 }
