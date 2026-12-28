@@ -17,5 +17,9 @@
 
 u16 GcExtension_GetRelease(void)
 {
+#ifdef BATTLE_DEVELOPMENT
+    return 0;  // GCX_RELEASE_DEV: runs with companion-dev.dol, which no release does
+#else
     return 13;
+#endif
 }
