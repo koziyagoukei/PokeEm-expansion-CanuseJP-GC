@@ -17,6 +17,9 @@
 //       battler it was aimed at (as the game drew it, not worked out from the HP)
 // Sleep Talk draws with an untagged Random(): a Lab with more than one outcome is
 // played with several seeds, and the tool keeps each different line of calls.
+// The foe a called move takes is a tagged draw (RNG_RANDOM_TARGET), which the test
+// runner answers with the highest value whatever the seed: L322 is told each turn's
+// target instead (bit t of the seed), so that its 8 seeds are its 8 outcomes.
 // Everything else is the same whatever is drawn: each attack misses its mark by
 // type or ability, or knocks out at any roll. Leech Seed lands here, as every
 // move does in a battle test; the tool asks the GC's to have landed too.
@@ -69,7 +72,7 @@ static const struct E8LabPlan sSingles[] = {
 #undef A
 
 static const struct E8LabPlan sDoubles[] = {
-    {322, 3, 48, {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}}},
+    {322, 3, 8,  {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}}},
 };
 
 static void SetUpMon(const struct FrontierGcLabMon *m)
@@ -89,7 +92,7 @@ static void SetUpMon(const struct FrontierGcLabMon *m)
     MovesWithPP({m->moves[0], m->pp[0]}, {m->moves[1], m->pp[1]}, {m->moves[2], m->pp[2]}, {m->moves[3], m->pp[3]});
 }
 
-static void PlanTurn(const struct E8LabPlan *s, u32 t, u32 battlers, u8 *party)
+static void PlanTurn(const struct E8LabPlan *s, u32 seed, u32 t, u32 battlers, u8 *party)
 {
     struct FrontierGcLabMon m;
     for (u32 b = 0; b < battlers; b++)
@@ -106,6 +109,10 @@ static void PlanTurn(const struct E8LabPlan *s, u32 t, u32 battlers, u8 *party)
         else if (act >> 4)
         {
             MOVE(&gBattleMons[b], m.moves[act & 0xF], target: &gBattleMons[(act >> 4) - 1]);
+        }
+        else if (battlers == 4 && m.moves[act] == MOVE_SLEEP_TALK)
+        {
+            MOVE(&gBattleMons[b], m.moves[act], WITH_RNG(RNG_RANDOM_TARGET, (seed >> t) & 1));
         }
         else
         {
@@ -207,7 +214,7 @@ SINGLE_BATTLE_TEST("GC E8 Lab reference: the Single Labs' plans, turn by turn")
     } WHEN {
         u8 party[MAX_BATTLERS_COUNT] = {0, 0, 1, 1};
         for (u32 t = 0; t < n; t++)
-            TURN { PlanTurn(s, t, 2, party); }
+            TURN { PlanTurn(s, k, t, 2, party); }
     } THEN {
         EXPECT_GE(gBattleResults.battleTurnCounter + 1, n);  // the tool compares it exactly
         PrintState(s, k, n, 2);
@@ -227,35 +234,26 @@ DOUBLE_BATTLE_TEST("GC E8 Lab reference: the Double Lab's plan, turn by turn")
     } WHEN {
         u8 party[MAX_BATTLERS_COUNT] = {0, 0, 1, 1};
         for (u32 t = 0; t < n; t++)
-            TURN { PlanTurn(s, t, 4, party); }
+            TURN { PlanTurn(s, k, t, 4, party); }
     } THEN {
         EXPECT_GE(gBattleResults.battleTurnCounter + 1, n);
         PrintState(s, k, n, 4);
     }
 }
 
-// Which foe a called single-target move takes, over many seeds: as likely the
-// one as the other (240 battles, 5 standard deviations wide).
-#define TARGET_SEEDS 240
-DOUBLE_BATTLE_TEST("GC E8 Lab reference: the target Sleep Talk draws, over seeds", u32 target)
+// Which foe a called single-target move takes: the one as likely as the other. The
+// runner plays every value of the draw and checks the share that takes the left foe.
+DOUBLE_BATTLE_TEST("GC E8 Lab reference: Sleep Talk draws the called move's foe, one in two")
 {
-    u32 seed = 0;
-    for (u32 k = 0; k < TARGET_SEEDS; k++)
-        PARAMETRIZE { seed = k; }
+    PASSES_RANDOMLY(1, 2, RNG_RANDOM_TARGET);
     GIVEN {
-        Give(&sDoubles[0], 1000 + seed);
+        Give(&sDoubles[0], 0);
     } WHEN {
-        u8 party[MAX_BATTLERS_COUNT] = {0, 0, 1, 1};
-        TURN { PlanTurn(&sDoubles[0], 0, 4, party); }
+        TURN { MOVE(playerLeft, MOVE_SLEEP_TALK); }
     } THEN {
+        const u32 target = gTestCalledMoves[0].target - 1;
         EXPECT_EQ(gTestCalledMoves[0].move, MOVE_PAIN_SPLIT);
-        results[i].target = gTestCalledMoves[0].target - 1;
-    } FINALLY {
-        u32 count[MAX_BATTLERS_COUNT] = {0};
-        for (u32 k = 0; k < TARGET_SEEDS; k++)
-            count[results[k].target & 3]++;
-        Test_MgbaPrintf("E8LTARGET seeds=%d left=%d right=%d own=%d", TARGET_SEEDS, count[1], count[3], count[0] + count[2]);
-        EXPECT_EQ(count[1] + count[3], TARGET_SEEDS);
-        EXPECT(count[1] > 81 && count[3] > 81);
+        Test_MgbaPrintf("E8LTARGET target=%d", target);
+        EXPECT(target == B_POSITION_OPPONENT_LEFT);
     }
 }
