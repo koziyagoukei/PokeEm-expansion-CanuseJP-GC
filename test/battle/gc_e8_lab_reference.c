@@ -10,7 +10,7 @@
 //   E8LREF lab=L seed=K n=N turns=T end=E plan=aaaaaaaarrrr.  (turn N alone: gc_e8_native.c's
 //       letters: the action of battlers 0..3, two hex digits each: 80 + party index = switch,
 //       ff = none, else move slot + 10 x (target battler + 1); then who replaces each one)
-//   E8LMON lab= seed= n= side= slot= hp= max= status= item= pp=a,b,c,d
+//   E8LMON lab= seed= n= side= slot= start= hp= max= status= item= pp=a,b,c,d   (start: the HP before turn 1)
 //   E8LPOS lab= seed= n= b= slot= sel= atk= def= seeded= wish= choice= taunt= last= types=a,b
 //       slot: the party index on the field (-1: nobody); sel: the slots it may choose now
 //   E8LCALL lab= seed= n= b= move= target=     what Sleep Talk called on turn N, and the
@@ -63,7 +63,7 @@ static const struct E8LabPlan sSingles[] = {
     {316, 4, 1, {A(0), A(0), A(0), A(0)}},
     {317, 4, 1, {A(1), A(1), A(1), A(1)}},
     {318, 4, 1, {A(0), A(1), A(1), A(1)}},
-    {319, 4, 1, {A(0), A(0), A(0), A(0)}},
+    {319, 4, 1, {A(0), A(1), A(1), A(1)}},
     {320, 5, 1, {A(0), A(1), A(1), A(1), A(1)}},
     {321, 5, 1, {A(0), A(1), A(1), A(1), A(0)}},
     {328, 3, 48, {A(0), A(0), A(1)}},
@@ -151,8 +151,8 @@ static void PrintState(const struct E8LabPlan *s, u32 seed, u32 n, u32 battlers)
             alive[side] += hp != 0;
             for (u32 k = 0; k < MAX_MON_MOVES; k++)
                 pp[k] = m.moves[k] == MOVE_NONE ? 0 : GetMonData(mon, MON_DATA_PP1 + k);
-            Test_MgbaPrintf("E8LMON lab=%d seed=%d n=%d side=%d slot=%d hp=%d max=%d status=%d item=%d pp=%d,%d,%d,%d", s->lab,
-                            seed, n, side, i, hp, GetMonData(mon, MON_DATA_MAX_HP),
+            Test_MgbaPrintf("E8LMON lab=%d seed=%d n=%d side=%d slot=%d start=%d hp=%d max=%d status=%d item=%d pp=%d,%d,%d,%d", s->lab,
+                            seed, n, side, i, m.hp, hp, GetMonData(mon, MON_DATA_MAX_HP),
                             hp ? GetMonData(mon, MON_DATA_STATUS) & 0xFF : 0, GetMonData(mon, MON_DATA_HELD_ITEM), pp[0], pp[1],
                             pp[2], pp[3]);
         }

@@ -77,7 +77,7 @@ TEST("GC E8 Lab export: fixtures L297-L329")
                         unsupported++;
                     }
             }
-        EXPECT_EQ(unsupported, lab == 324 || lab == 327);
+        EXPECT_EQ(unsupported, lab == 324 ? 1 : lab == 327 ? 2 : 0);
         Test_MgbaPrintf("E8LAB L%d v=%d bytes=%d crc=%d rules=%d mons=%d unsup=%d", lab, q->version, length,
                         Crc32(bytes, length), q->rules, q->player_count, unsupported);
         PrintHex(lab, bytes, length);

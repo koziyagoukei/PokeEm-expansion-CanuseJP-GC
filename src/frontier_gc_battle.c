@@ -3931,7 +3931,8 @@ static const struct LabFixture sLabFixtures[] = {
         {LMI(NONE, LATIAS, 0, 50, 100, 0, MOVE_HARDEN)}),
     [318] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_EARTHQUAKE)},
         {LMI(NONE, LATIAS, 0, 50, 100, 0, MOVE_TAUNT)}),
-    [319] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8M(100, 0, MOVE_ENCORE)}),
+    // Encore does not take Sleep Talk (turn 1); awake, it holds the user on Harden and closes Sleep Talk.
+    [319] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(2), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8M(100, 0, MOVE_ENCORE)}),
     [320] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8M(100, 0, MOVE_DISABLE)}),
     [321] = E8_LAB(SINGLE, 1, TRUE, {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_HARDEN)}, {E8M(100, 0, MOVE_TORMENT)}),
     // Doubles.
@@ -3956,7 +3957,9 @@ static const struct LabFixture sLabFixtures[] = {
         {LMI(CHOICE_SCARF, SNORLAX, 0, 50, 100, 0, MOVE_SCRATCH, MOVE_GROWL), SW_LEAD, SWM(POLITOED, 2, MOVE_HARDEN)},
         {SW_LEAD, SW_LEAD, SW_LEAD}}},
     // Added to the 30 planned Labs.
-    [327] = E8_LAB(SINGLE, 1, FALSE, {E8M(100, SLP(7), MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN)}, {E8H}),
+    [327] = E8_LAB(SINGLE, 2, FALSE,  // two sleepers: six draws
+        {E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN), E8M(100, SLP(4), MOVE_SLEEP_TALK, MOVE_SNORE, MOVE_HARDEN)},
+        {E8H, E8H}),
     [328] = E8_LAB(SINGLE, 1, TRUE,  // three moves to draw from
         {LMI(NONE, SKARMORY, 0, 50, 10, SLP(3), MOVE_SLEEP_TALK, MOVE_ROOST, MOVE_WISH, MOVE_HARDEN)}, {E8H}),
     [329] = E8_LAB(SINGLE, 1, TRUE,  // the foe's Sleep Talk (Strength Sap has no PP: sLabNoPP)
@@ -4161,7 +4164,7 @@ static const struct LabE1 sLabE1[] = {
     [325 - LAB_E1_FIRST] = E8_L({E8S(300, 100, 100, 100), E8S(300, 100, 100, 100), E8S(300, 100, 100, 100)},
                                 {E8S(300, 100, 100, 50), E8S(300, 100, 100, 50), E8S(300, 100, 100, 50)}),
     [326 - LAB_E1_FIRST] = E8_L({{E7S(50)}, {E7S(100)}, {E7F}}, {{E7S(40)}, {E7S(60)}, {E7F}}),
-    [327 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
+    [327 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100), E8S(400, 100, 100, 100)}, {E8G(600), E8G(600)}),
     [328 - LAB_E1_FIRST] = E8_L({E8S(400, 100, 100, 100)}, {E8G(600)}),
     [329 - LAB_E1_FIRST] = E8_L({E8S(400, 101, 100, 100)}, {E8G(600)}),
 #undef E8S
