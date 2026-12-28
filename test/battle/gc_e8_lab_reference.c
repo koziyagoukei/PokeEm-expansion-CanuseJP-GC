@@ -204,10 +204,10 @@ static void Give(const struct E8LabPlan *s, u32 seed)
 SINGLE_BATTLE_TEST("GC E8 Lab reference: the Single Labs' plans, turn by turn")
 {
     u32 c = 0, k = 0, n = 0;
-    for (u32 i = 0; i < ARRAY_COUNT(sSingles); i++)
-        for (u32 seed = 0; seed < sSingles[i].seeds; seed++)
-            for (u32 t = 1; t <= sSingles[i].turns; t++)
-                PARAMETRIZE { c = i; k = seed; n = t; }
+    for (u32 lab = 0; lab < ARRAY_COUNT(sSingles); lab++)
+        for (u32 seed = 0; seed < sSingles[lab].seeds; seed++)
+            for (u32 t = 1; t <= sSingles[lab].turns; t++)
+                PARAMETRIZE { c = lab; k = seed; n = t; }  // not i: PARAMETRIZE reads it
     const struct E8LabPlan *s = &sSingles[c];
     GIVEN {
         Give(s, k);
@@ -224,10 +224,10 @@ SINGLE_BATTLE_TEST("GC E8 Lab reference: the Single Labs' plans, turn by turn")
 DOUBLE_BATTLE_TEST("GC E8 Lab reference: the Double Lab's plan, turn by turn")
 {
     u32 c = 0, k = 0, n = 0;
-    for (u32 i = 0; i < ARRAY_COUNT(sDoubles); i++)
-        for (u32 seed = 0; seed < sDoubles[i].seeds; seed++)
-            for (u32 t = 1; t <= sDoubles[i].turns; t++)
-                PARAMETRIZE { c = i; k = seed; n = t; }
+    for (u32 lab = 0; lab < ARRAY_COUNT(sDoubles); lab++)
+        for (u32 seed = 0; seed < sDoubles[lab].seeds; seed++)
+            for (u32 t = 1; t <= sDoubles[lab].turns; t++)
+                PARAMETRIZE { c = lab; k = seed; n = t; }  // not i: PARAMETRIZE reads it
     const struct E8LabPlan *s = &sDoubles[c];
     GIVEN {
         Give(s, k);
