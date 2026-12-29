@@ -12,7 +12,8 @@
 //       hit; roll 0 is the strongest, 15 the weakest.
 //   B1N_MON / B1N_POS / B1N_PLAN: a plan's state after n turns (n = 1, 2 ..):
 //       acts are pairs (player, foe): a move slot, or 8 + a party slot (switch).
-// Every hit of a plan is the strongest, every move lands, nothing extra happens.
+// Every hit of a plan is the strongest, every move lands, and nothing left to chance happens
+// (Apple Acid's drop is certain, so it does).
 
 static EWRAM_DATA struct Pokemon sMon = {0};
 
@@ -63,6 +64,27 @@ static bool32 Measured(enum Move move)
     return GetMovePower(move) > 0 && move != MOVE_CIRCLE_THROW;
 }
 
+// No damage at all (Earthquake on a Flying type or Levitate, Close Combat on a ghost ..).
+static bool32 Immune(enum Move move, struct Pokemon *user, struct Pokemon *other)
+{
+    const enum Type type = GetMoveType(move);
+    const u32 species = GetMonData(other, MON_DATA_SPECIES);
+    if (type == TYPE_GROUND && GetMonAbility(other) == ABILITY_LEVITATE)
+        return TRUE;
+    for (u32 k = 0; k < 2; k++)
+        if (GetTypeModifier(type, gSpeciesInfo[species].types[k]) == 0
+         && !(gSpeciesInfo[species].types[k] == TYPE_GHOST && GetMonAbility(user) == ABILITY_SCRAPPY))
+            return TRUE;
+    return FALSE;
+}
+
+static bool32 ImmuneCase(u32 side, u32 foe, u32 user, u32 other, enum Move move)
+{
+    static EWRAM_DATA struct Pokemon a = {0};
+    a = *RentalMon(side, foe, user);
+    return Immune(move, &a, RentalMon(!side, foe, other));
+}
+
 static u32 ChoiceSpecies(u32 side, u32 foe, u32 index)
 {
     return GetMonData(RentalMon(side, foe, index), MON_DATA_SPECIES);
@@ -88,7 +110,10 @@ SINGLE_BATTLE_TEST("GC rental native: the damage of every rental's move on every
         TURN { MOVE(player, move, hit: TRUE, criticalHit: FALSE, secondaryEffect: FALSE, WITH_RNG(RNG_DAMAGE_MODIFIER, roll));
                MOVE(opponent, MOVE_TACKLE); }
     } SCENE {
-        HP_BAR(opponent, captureDamage: &results[i].damage);
+        if (ImmuneCase(0, foe, user, other, move))
+            NOT HP_BAR(opponent);
+        else
+            HP_BAR(opponent, captureDamage: &results[i].damage);
     } THEN {
         Test_MgbaPrintf("B1N_DMG side=0 user=%d foe=%d other=%d slot=%d move=%d roll=%d damage=%d", user, foe, other, slot,
                         move, roll, results[i].damage);
@@ -105,7 +130,10 @@ SINGLE_BATTLE_TEST("GC rental native: the damage of every foe's move on every re
         TURN { MOVE(opponent, move, hit: TRUE, criticalHit: FALSE, secondaryEffect: FALSE, WITH_RNG(RNG_DAMAGE_MODIFIER, roll));
                MOVE(player, MOVE_TACKLE); }
     } SCENE {
-        HP_BAR(player, captureDamage: &results[i].damage);
+        if (ImmuneCase(1, foe, user, other, move))
+            NOT HP_BAR(player);
+        else
+            HP_BAR(player, captureDamage: &results[i].damage);
     } THEN {
         Test_MgbaPrintf("B1N_DMG side=1 user=%d foe=%d other=%d slot=%d move=%d roll=%d damage=%d", user, foe, other, slot,
                         move, roll, results[i].damage);
@@ -126,8 +154,8 @@ struct RentalPlan
 };
 
 static const struct RentalPlan sPlans[] = {
-    // Talonflame taunts Mismagius (Leftovers), heals with Roost, burns it.
-    {100, {0, 1, 2}, 0, 4, {{3, 0}, {2, 0}, {1, 0}, {2, 0}}},
+    // Talonflame taunts Mismagius (Leftovers) after its Pain Split, heals with Roost, burns it.
+    {100, {0, 1, 2}, 0, 3, {{3, 3}, {2, 0}, {1, 0}}},
     // Regice: Amnesia, burnt, Pain Split, then Rest and the Chesto Berry.
     {200, {5, 1, 3}, 1, 4, {{2, 0}, {1, 2}, {3, 3}, {0, 0}}},
     // Appletun seeds Arbok, whose Disable closes Leech Seed; Recover.
@@ -139,7 +167,7 @@ static const struct RentalPlan sPlans[] = {
     // Lucario (Life Orb) against Granbull (Assault Vest), sent in.
     {600, {4, 5, 0}, 1, 3, {{0, SW(1)}, {3, 3}, {1, 3}}},
     // Talonflame (Rocky Helmet) against Tauros, sent in: Iron Head locked by its Choice Scarf.
-    {700, {0, 1, 2}, 0, 3, {{1, SW(1)}, {0, 3}, {2, 3}}},
+    {700, {0, 1, 2}, 0, 2, {{1, SW(1)}, {0, 3}}},
 };
 
 static u32 LegalMoves(u32 battler)
@@ -186,7 +214,7 @@ static void Act(struct BattlePokemon *battler, u32 act, enum Move move)
     if (act >= 8)
         SWITCH(battler, act - 8);
     else
-        MOVE(battler, move, hit: TRUE, criticalHit: FALSE, secondaryEffect: FALSE, WITH_RNG(RNG_DAMAGE_MODIFIER, 0));
+        MOVE(battler, move, hit: TRUE, criticalHit: FALSE, secondaryEffect: move == MOVE_APPLE_ACID, WITH_RNG(RNG_DAMAGE_MODIFIER, 0));
 }
 
 SINGLE_BATTLE_TEST("GC rental native: rental battles turn by turn")

@@ -12,6 +12,7 @@
 #include "pokemon_storage_system.h"
 #include "random.h"
 #include "script.h"
+#include "string_util.h"
 #include "task.h"
 #include "constants/battle_frontier_mons.h"
 #include "constants/opponents.h"
@@ -377,7 +378,7 @@ TEST("GC rental: a late result of the battle before is refused, and nothing of i
 // -------------------------------------------------------------- the refusals
 
 // One thing the strict battle cannot take, in the place of one rental's.
-enum { MIX_NONE, MIX_MOVE, MIX_ABILITY, MIX_ITEM, MIX_E7_ITEM, MIX_E7_MOVE };
+enum { MIX_NONE, MIX_MOVE, MIX_ABILITY, MIX_ITEM, MIX_E7_ITEM, MIX_E7_MOVE, MIX_E7_ABILITY };
 
 TEST("GC rental: one thing the GameCube cannot run refuses the battle before the link")
 {
@@ -388,7 +389,10 @@ TEST("GC rental: one thing the GameCube cannot run refuses the battle before the
         {MIX_ITEM, FALSE}, {MIX_ITEM, TRUE},
         {MIX_E7_ITEM, FALSE}, {MIX_E7_ITEM, TRUE},
         {MIX_E7_MOVE, FALSE}, {MIX_E7_MOVE, TRUE},
+        {MIX_E7_ABILITY, FALSE}, {MIX_E7_ABILITY, TRUE},
     };
+    static const u8 abilityText[] = _("{ENG}Strict: ability not simulated"), moveText[] = _("{ENG}Strict: move not simulated"),
+                    itemText[] = _("{ENG}Strict items");
     u32 i = 0;
     struct Pokemon *mons = AllocZeroed(BATTLE_MONS * sizeof(struct Pokemon));
     const u8 *reason = NULL;
@@ -408,15 +412,19 @@ TEST("GC rental: one thing the GameCube cannot run refuses the battle before the
         case MIX_MOVE:
             SetMonMoveSlot(mon, MOVE_METRONOME, 3);
             break;
-        case MIX_ABILITY:  // Ditto's Imposter
+        case MIX_ABILITY:     // Blissey's Natural Cure: only the ability is not simulated
+        case MIX_E7_ABILITY:  // Ditto's Imposter also closes the E7 gate, so Taunt is found first
             {
+                const bool32 ditto = cases[i].what == MIX_E7_ABILITY;
                 u16 none = ITEM_NONE;
-                u8 slot = 2;
-                CreateMonWithIVs(mon, SPECIES_DITTO, GC_RENTAL_LEVEL, 0x4D0000, OTID_STRUCT_PLAYER_ID, 31);
+                u8 slot = ditto ? 2 : 0;
+                CreateMonWithIVs(mon, ditto ? SPECIES_DITTO : SPECIES_BLISSEY, GC_RENTAL_LEVEL, 0x4D0000, OTID_STRUCT_PLAYER_ID, 31);
                 SetMonData(mon, MON_DATA_ABILITY_NUM, &slot);
                 SetMonMoveSlot(mon, MOVE_TACKLE, 0);
+                for (u32 m = 1; m < MAX_MON_MOVES; m++)
+                    SetMonMoveSlot(mon, MOVE_NONE, m);
                 SetMonData(mon, MON_DATA_HELD_ITEM, &none);
-                EXPECT_EQ(GetMonAbility(mon), ABILITY_IMPOSTER);
+                EXPECT_EQ(GetMonAbility(mon), ditto ? ABILITY_IMPOSTER : ABILITY_NATURAL_CURE);
             }
             break;
         case MIX_ITEM:
@@ -438,6 +446,11 @@ TEST("GC rental: one thing the GameCube cannot run refuses the battle before the
     Free(mons);
     EXPECT_EQ(built, cases[i].what == MIX_NONE);
     EXPECT_EQ(reason == NULL, cases[i].what == MIX_NONE);
+    if (reason != NULL)
+    {
+        const u8 *want = cases[i].what == MIX_ABILITY ? abilityText : cases[i].what == MIX_ITEM ? itemText : moveText;
+        EXPECT(memcmp(reason, want, StringLength(want)) == 0);
+    }
     // The reception hears that nothing began.
     EXPECT_EQ(FrontierGcRental_TakeOutcome(), GC_RENTAL_NOT_STARTED);
 }
