@@ -7,12 +7,13 @@
 #include "config_changes.h"
 #include "constants/items.h"
 #include "frontier_gc_battle.h"
+#include "gc_extension.h"
 #include "malloc.h"
 
 // M4-B1i and M4-B1j (gba-gc-extension docs/b1i-e8-first-half.md 6,
 // b1j-e8-second-half.md 5): what the exporter sends for the seven recovery and
 // sleep moves at request V26 and generation 4, and that nothing else changes:
-// battles stay at generation 3, V26 at generation 3 and V25 at generation 4
+// battles use generation 4 (M4-B1l), V26 at generation 3 and V25 at generation 4
 // build what they built, and Triple and Rotation keep the moves unsupported.
 // gc_e8_recovery_reference.c and gc_e8_sleep_reference.c hold what this build's battles do,
 // gc_e8_native.c runs the exported requests on the GC core, and
@@ -76,13 +77,14 @@ static const struct RecoveryCase sCases[] = {
     {MOVE_SLEEP_TALK, BTARGET_SELF, 0, 1, {{.kind = BEFF_SLEEP_TALK, .who = BWHO_USER, .arg0 = 1}}},
 };
 
-TEST("GC E8 export: battles stay at generation 3 and the latest version at V25")
+TEST("GC E8 export: battles use generation 4 and the latest version is V26")
 {
-    EXPECT_EQ(FGC_EXPORT_GENERATION, FGC_EXPORT_GENERATION_E7);
+    EXPECT_EQ(FGC_EXPORT_GENERATION, FGC_EXPORT_GENERATION_E8);
     EXPECT_EQ(FGC_EXPORT_GENERATION_E8, 4);
     EXPECT_EQ(FGC_E8_MIN_VERSION, 26);
-    EXPECT_EQ(BATTLE_REQUEST_VERSION_LATEST, 25);
-    EXPECT_EQ(BATTLE_REQUEST_VERSION_ACCEPTED, 26);  // a test build
+    EXPECT_EQ(BATTLE_REQUEST_VERSION_LATEST, 26);
+    EXPECT_EQ(BATTLE_REQUEST_VERSION_ACCEPTED, 26);  // nothing newer in a test build
+    EXPECT_EQ(GcExtension_GetRelease(), 14);
 }
 
 TEST("GC E8 export: the seven moves are their measured records at V26 and generation 4")

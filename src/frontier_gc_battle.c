@@ -713,11 +713,10 @@ static u8 ResolveLimitMove(enum Move move, enum BattleMoveEffects effect, Battle
 // M4-B1i and M4-B1j (gba-gc-extension docs/b1i-e8-first-half.md 6,
 // b1j-e8-second-half.md 5): the seven recovery moves from request V26 at
 // generation 4, in Single and Double (nothing else was measured: elsewhere
-// they stay unsupported moves). A build that cannot
-// encode V26 (BATTLE_REQUEST_VERSION_ACCEPTED: a release) never makes them.
+// they stay unsupported moves).
 static bool8 E8Enabled(void)
 {
-    return BATTLE_REQUEST_VERSION_ACCEPTED >= FGC_E8_MIN_VERSION && ExportGeneration() >= FGC_EXPORT_GENERATION_E8
+    return ExportGeneration() >= FGC_EXPORT_GENERATION_E8
         && sBattle->roster >= FGC_E8_MIN_VERSION
         && (sBattle->format == BATTLE_FORMAT_SINGLE || sBattle->format == BATTLE_FORMAT_DOUBLE);
 }
@@ -1111,7 +1110,7 @@ static u8 ResolveEffects(enum Move move, BattleMove *out)
         return UNSUP_OTHER;
     if ((out->target & BTARGET_CLASS_MASK) == BTARGET_OTHER)
         return UNSUP_TARGET;
-    return battle_move_effects_valid_for(out, E8Enabled() ? FGC_E8_MIN_VERSION : BATTLE_REQUEST_VERSION_LATEST)
+    return battle_move_effects_valid_for(out, E8Enabled() ? FGC_E8_MIN_VERSION : BATTLE_REQUEST_VERSION_SWITCH_ORDER)
          ? 0 : UNSUP_EFFECT;
 }
 
@@ -3873,8 +3872,7 @@ static const struct LabFixture sLabFixtures[] = {
 #undef V25
 #undef SW_FOES
     // M4-B1k (gba-gc-extension docs/b1k-v26-dolphin.md): the E8 Labs. Request V26 and
-    // exporter generation 4 (sLabE1), so only a build with BATTLE_DEVELOPMENT can
-    // make them; an ordinary ROM refuses to start them. Everyone is Snorlax
+    // exporter generation 4 (sLabE1). Everyone is Snorlax
     // (Immunity) unless named; stats in sLabE1; the written plans are in
     // test/battle/gc_e8_lab_reference.c, which plays them in this build. A foe knows
     // one move (or one with PP), so that its turns are known. Nobody's attack is
@@ -5184,7 +5182,7 @@ static bool8 BuildRequest(const u8 **reason)
         *reason = sText_NoMemory;
         return FALSE;
     }
-    // M4-B1k: the E8 Labs ask for V26, which only a BATTLE_DEVELOPMENT build encodes.
+    // A Lab may ask for a version in development, which only a BATTLE_DEVELOPMENT build encodes.
     if (sBattle->roster > BATTLE_REQUEST_VERSION_ACCEPTED)
     {
         *reason = sText_InDevelopment;

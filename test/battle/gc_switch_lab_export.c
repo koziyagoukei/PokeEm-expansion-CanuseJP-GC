@@ -49,11 +49,11 @@ static u32 TakeBytes(struct FrontierGcExportResult *r, u8 *out)
     return length;
 }
 
-TEST("GC V25 export: V25 is the newest version and needs no new exporter generation")
+TEST("GC V25 export: V25 is still made, before the newest version V26")
 {
-    EXPECT_EQ(BATTLE_REQUEST_VERSION_LATEST, 25);
+    EXPECT_EQ(BATTLE_REQUEST_VERSION_LATEST, 26);
     EXPECT_EQ(BATTLE_REQUEST_VERSION_SWITCH_ORDER, BATTLE_APP_VERSION_SWITCH_ORDER);
-    EXPECT_EQ(FGC_EXPORT_GENERATION, FGC_EXPORT_GENERATION_E7);
+    EXPECT_GE(FGC_EXPORT_GENERATION, FGC_EXPORT_GENERATION_E7);
 }
 
 TEST("GC V25 export: every debug fixture is V24's but for the version byte")

@@ -42,7 +42,7 @@ extern "C" {
 #define BATTLE_APP_VERSION_HIT_STAT_ITEMS 23  // V22 + items raising the stages of the holder that was hit (same layout)
 #define BATTLE_APP_VERSION_ACTION_LIMITS 24  // V23 + action limits: Choice items, Assault Vest, Taunt, Encore, Disable, Torment (same layout)
 #define BATTLE_APP_VERSION_SWITCH_ORDER 25  // V24 + several chosen switches in one turn run in Expansion's order (same layout)
-#define BATTLE_APP_VERSION_RECOVERY 26  // V25 + recovery moves (same layout); in development, see BATTLE_REQUEST_VERSION_ACCEPTED
+#define BATTLE_APP_VERSION_RECOVERY 26  // V25 + recovery moves (same layout)
 #define BATTLE_MODE_VERSION 1
 
 enum BattleFormat { BATTLE_FORMAT_SINGLE = 1, BATTLE_FORMAT_DOUBLE = 2, BATTLE_FORMAT_TRIPLE = 3, BATTLE_FORMAT_ROTATION = 4 };
@@ -708,17 +708,13 @@ typedef struct {
 #define BATTLE_REQUEST_VERSION_HIT_STAT_ITEMS 23  // V22 + BITEM_STAGE records (same layout, docs/weakness-policy.md)
 #define BATTLE_REQUEST_VERSION_ACTION_LIMITS 24  // V23 + BEFF_LIMIT, BMF_NO_ENCORE, BITEM_MOVE_LIMIT (same layout, docs/b1d-e7-design.md 14)
 #define BATTLE_REQUEST_VERSION_SWITCH_ORDER 25  // V24 with Expansion's order of several switches chosen in one turn (no new record, docs/b1g-switch-order.md)
-#define BATTLE_REQUEST_VERSION_RECOVERY 26  // V25 + BEFF_ROOST .. BEFF_SLEEP_TALK (same layout, docs/b1i-e8-first-half.md); IN DEVELOPMENT
-// The latest version a release speaks. V26 has all of E8 (docs/b1j-e8-second-half.md)
-// but no Dolphin / JoyBus check yet, so an ordinary build refuses it like any unknown version; a
-// build with BATTLE_DEVELOPMENT (tests, tools/e8-*.sh, build.ps1 -Development)
-// or the Frontier test build takes it.
-#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_SWITCH_ORDER
-#if defined(BATTLE_DEVELOPMENT) || (defined(TESTING) && TESTING)
-#define BATTLE_REQUEST_VERSION_ACCEPTED BATTLE_REQUEST_VERSION_RECOVERY
-#else
+#define BATTLE_REQUEST_VERSION_RECOVERY 26  // V25 + BEFF_ROOST .. BEFF_SLEEP_TALK (same layout, docs/b1i-e8-first-half.md, b1j-e8-second-half.md)
+// The latest version a release speaks: V26 since release 14 (docs/b1l-v26-official.md).
+#define BATTLE_REQUEST_VERSION_LATEST BATTLE_REQUEST_VERSION_RECOVERY
+// The latest version this build takes. It is above LATEST only while a next
+// version is in development, and then only with BATTLE_DEVELOPMENT (or the
+// Frontier test build), so that an ordinary build refuses it as unknown.
 #define BATTLE_REQUEST_VERSION_ACCEPTED BATTLE_REQUEST_VERSION_LATEST
-#endif
 #define BATTLE_REQUEST_HEADER 24
 enum StruggleRecoil { BSTRUGGLE_MAX_HP_FLOOR = 1, BSTRUGGLE_MAX_HP_NEAREST = 2 };
 #define BATTLE_MOVE_STRUGGLE 0xffffu  // logical presentation identifier

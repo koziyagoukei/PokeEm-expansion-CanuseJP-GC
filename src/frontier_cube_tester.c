@@ -11,7 +11,8 @@
 // point), 9 = m4w-dev (M4-W weather, request V15), 10 = m4t-dev (M4-T
 // terrain, request V16), 11 = m4b0-dev (M4-B0 held items, request V17), 12 =
 // m4b1a-dev (M4-B1a end-of-turn items, request V18), 13 = m4b1b-dev (M4-B1b
-// consumable items, request V19); 2 to 13 are development builds only.
+// consumable items, request V19), 14 = m4b1l-dev (M4-B1l, request V26 and
+// exporter generation 4 official); 2 to 14 are development builds only.
 #include "global.h"
 #include "gc_extension.h"
 
@@ -20,6 +21,6 @@ u16 GcExtension_GetRelease(void)
 #ifdef BATTLE_DEVELOPMENT
     return 0;  // GCX_RELEASE_DEV: runs with companion-dev.dol, which no release does
 #else
-    return 13;
+    return 14;
 #endif
 }

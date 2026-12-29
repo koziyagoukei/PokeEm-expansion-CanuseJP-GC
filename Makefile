@@ -152,8 +152,8 @@ CPPFLAGS := $(INCLUDE_CPP_ARGS) -Wno-trigraphs -DMODERN=1 -DTESTING=$(TEST) -D$(
 ifneq ($(POKEDEX_TEXT_STYLE),)
 CPPFLAGS += -DP_POKEDEX_TEXT_STYLE=$(POKEDEX_TEXT_STYLE)
 endif
-# GC Extension requests in development (V26, include/gc_ext/battle_protocol.h): test
-# ROMs only, never a release. Without it the ROM is the same as before.
+# GC Extension requests in development (include/gc_ext/battle_protocol.h; none now, V26
+# is official): test ROMs with release number 0 only, never a release.
 GC_BATTLE_DEVELOPMENT ?= 0
 ifeq ($(GC_BATTLE_DEVELOPMENT),1)
 CPPFLAGS += -DBATTLE_DEVELOPMENT

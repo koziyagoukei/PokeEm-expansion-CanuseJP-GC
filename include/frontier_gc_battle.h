@@ -40,17 +40,16 @@ void FrontierGcBattle_SetStrictItems(bool8 strict);
 //                 b1j-e8-second-half.md 5): Roost, Wish, Pain Split, Strength
 //                 Sap, Leech Seed, Rest and Sleep Talk as their V26 records,
 //                 for requests V26 (FGC_E8_MIN_VERSION), in Single and Double.
-//                 IN DEVELOPMENT until it is checked on Dolphin and enabled:
-//                 battles stay at generation 3, only tests name generation 4,
-//                 and a release build cannot make V26.
+//                 What battles use since release 14 (docs/b1l-v26-official.md).
+//                 Requests before V26 are the same as at generation 3.
 // Requests V11-V22 and V23 at generation 1 are built exactly as before; V23
 // at generation 3 as at generation 2; V24 at generation 2, and V24 at
 // generation 3 without an E7 element, as V23 (the version byte apart).
 #define FGC_EXPORT_GENERATION_BASE 1
 #define FGC_EXPORT_GENERATION_E1   2
 #define FGC_EXPORT_GENERATION_E7   3
-#define FGC_EXPORT_GENERATION_E8   4  // in development
-#define FGC_EXPORT_GENERATION      FGC_EXPORT_GENERATION_E7  // what battles use
+#define FGC_EXPORT_GENERATION_E8   4
+#define FGC_EXPORT_GENERATION      FGC_EXPORT_GENERATION_E8  // what battles use
 #define FGC_E1_MIN_VERSION         BATTLE_APP_VERSION_HIT_STAT_ITEMS
 #define FGC_E7_MIN_VERSION         BATTLE_APP_VERSION_ACTION_LIMITS
 #define FGC_E8_MIN_VERSION         BATTLE_APP_VERSION_RECOVERY
