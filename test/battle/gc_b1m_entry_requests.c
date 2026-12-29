@@ -242,7 +242,7 @@ static bool32 StrictAlone(struct Pokemon *mon)
 // Teams of three as a reception would make them: from every Battle Frontier
 // set, and only from sets that are strict alone. The second kind may still be
 // refused as a battle (the gates look at all six Pokemon).
-#define TEAMS 6
+#define TEAMS 4  // per kind and chunk: with 6 the output passes the runner's 1 MiB limit
 TEST("GC B1m teams: three against three from the Battle Frontier sets")
 {
     struct Pokemon *mons = AllocZeroed(MAX_MONS * sizeof(struct Pokemon));
