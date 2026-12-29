@@ -20,6 +20,8 @@ void FrontierGcBattle_FreeGfx(void);
 // V17: the next GC battle refuses to start, instead of normalising every held
 // item, if an item is not simulated (RULE_STRICT_ITEMS).
 void FrontierGcBattle_SetStrictItems(bool8 strict);
+// M4-B1n: starts the rental battle (frontier_gc_rental.c): V26, strict.
+void FrontierGcBattle_StartRental(void);
 
 // Exporter feature generation (M4-B1d-0c, gba-gc-extension docs/b1d0-e1-spec.md 4).
 // A generation says which static conversions the exporter makes. It is not
@@ -145,6 +147,11 @@ struct FrontierGcPendingTest
 };
 void FrontierGcBattle_TestExportPending(struct FrontierGcExportResult *result, struct FrontierGcPendingTest *pending,
                                         struct Pokemon *mons);
+// M4-B1n: the mode's own handler and battle id; a rental battle with other Pokemon.
+struct GcModeHandler;
+const struct GcModeHandler *FrontierGcBattle_TestMode(void);
+u32 FrontierGcBattle_TestBattleId(void);
+bool8 FrontierGcBattle_TestRentalRefusal(struct Pokemon *mons, const u8 **reason);
 // M4-B1k: a Lab's Pokemon (L194 on, no Frontier set) as the exporter builds it.
 struct FrontierGcLabMon
 {

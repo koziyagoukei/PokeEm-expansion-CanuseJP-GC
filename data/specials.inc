@@ -798,3 +798,6 @@ gSpecials::
 	def_special FrontierGcBattle_Start, waitstate=1
 	def_special FrontierGcBattle_StartLab, waitstate=1
 	def_special GcLinkCheck_Start, waitstate=1
+	def_special FrontierGcRental_Choose, waitstate=1
+	def_special FrontierGcRental_Start, waitstate=1
+	def_special FrontierGcRental_TakeOutcome

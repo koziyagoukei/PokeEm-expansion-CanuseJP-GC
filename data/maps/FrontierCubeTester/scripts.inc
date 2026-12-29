@@ -16,6 +16,7 @@ FrontierCubeTester_EventScript_Menu::
 	dynmultipush FrontierCubeTester_Text_Double, 3
 	dynmultipush FrontierCubeTester_Text_Triple, 4
 	dynmultipush FrontierCubeTester_Text_Rotation, 5
+	dynmultipush FrontierCubeTester_Text_Rental, 9
 	dynmultipush FrontierCubeTester_Text_Animation, 6
 	dynmultipush FrontierCubeTester_Text_ReturnHub, 7
 	dynmultipush FrontierCubeTester_Text_Quit, 8
@@ -30,6 +31,7 @@ FrontierCubeTester_EventScript_Menu::
 	case 5, FrontierCubeTester_EventScript_Rotation
 	case 6, FrontierCubeTester_EventScript_Animation
 	case 7, FrontierCubeTester_EventScript_ReturnHub
+	case 9, FrontierCubeTester_EventScript_Rental
 	goto FrontierCubeTester_EventScript_Quit
 
 FrontierCubeTester_EventScript_LinkCheck::
@@ -72,6 +74,50 @@ FrontierCubeTester_EventScript_Battle::
 	setvar VAR_0x8005, TRAINER_CALVIN_1
 	special FrontierGcBattle_Start
 	waitstate
+	goto FrontierCubeTester_EventScript_Again
+
+@ Rental battle (src/frontier_gc_rental.c, include/frontier_gc_rental.h):
+@ three of six fixed Pokemon, made in the mode's own memory. The outcome is
+@ taken once and only told; nothing is written to the save.
+FrontierCubeTester_EventScript_Rental::
+	msgbox FrontierCubeTester_Text_RentalRules, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, FrontierCubeTester_EventScript_Menu
+	closemessage
+	special FrontierGcRental_Choose
+	waitstate
+	goto_if_eq VAR_RESULT, FALSE, FrontierCubeTester_EventScript_Menu
+	msgbox FrontierCubeTester_Text_RentalBeforeLink, MSGBOX_DEFAULT
+	closemessage
+	special FrontierGcRental_Start
+	waitstate
+	specialvar VAR_RESULT, FrontierGcRental_TakeOutcome
+	switch VAR_RESULT
+	case 1, FrontierCubeTester_EventScript_RentalWin
+	case 2, FrontierCubeTester_EventScript_RentalLose
+	case 3, FrontierCubeTester_EventScript_RentalDraw
+	case 4, FrontierCubeTester_EventScript_RentalCancelled
+	case 5, FrontierCubeTester_EventScript_RentalNoResult
+	msgbox FrontierCubeTester_Text_RentalNotStarted, MSGBOX_DEFAULT
+	goto FrontierCubeTester_EventScript_Again
+
+FrontierCubeTester_EventScript_RentalWin::
+	msgbox FrontierCubeTester_Text_RentalWin, MSGBOX_DEFAULT
+	goto FrontierCubeTester_EventScript_Again
+
+FrontierCubeTester_EventScript_RentalLose::
+	msgbox FrontierCubeTester_Text_RentalLose, MSGBOX_DEFAULT
+	goto FrontierCubeTester_EventScript_Again
+
+FrontierCubeTester_EventScript_RentalDraw::
+	msgbox FrontierCubeTester_Text_RentalDraw, MSGBOX_DEFAULT
+	goto FrontierCubeTester_EventScript_Again
+
+FrontierCubeTester_EventScript_RentalCancelled::
+	msgbox FrontierCubeTester_Text_RentalCancelled, MSGBOX_DEFAULT
+	goto FrontierCubeTester_EventScript_Again
+
+FrontierCubeTester_EventScript_RentalNoResult::
+	msgbox FrontierCubeTester_Text_RentalNoResult, MSGBOX_DEFAULT
 	goto FrontierCubeTester_EventScript_Again
 
 FrontierCubeTester_EventScript_Animation::
@@ -126,6 +172,46 @@ FrontierCubeTester_Text_Triple:
 
 FrontierCubeTester_Text_Rotation:
 	.string "{JPN}ローテーションバトル$"
+
+FrontierCubeTester_Text_Rental:
+	.string "{JPN}レンタルバトル$"
+
+FrontierCubeTester_Text_RentalRules:
+	.string "{JPN}レンタルの 6ぴきから 3びき えらんで\n"
+	.string "シングルバトルを します。\p"
+	.string "つかえるのは レンタルだけです。\n"
+	.string "きろくと ごほうびは ありません。\p"
+	.string "きゅうしょと メガシンカなどの\n"
+	.string "とくしゅな ちからも ありません。\p"
+	.string "ポケモンを えらびますか？$"
+
+FrontierCubeTester_Text_RentalBeforeLink:
+	.string "{JPN}ゲームキューブと つないで はじめます。\p"
+	.string "けっかが でるまえに せつぞくが きれると\n"
+	.string "つなぎなおしたとき おなじ 6ぴきで\l"
+	.string "さいしょの ターンから やりなおします。$"
+
+FrontierCubeTester_Text_RentalWin:
+	.string "{JPN}おめでとうございます！\n"
+	.string "あなたの かちです。$"
+
+FrontierCubeTester_Text_RentalLose:
+	.string "{JPN}ざんねん！\n"
+	.string "あなたの まけです。$"
+
+FrontierCubeTester_Text_RentalDraw:
+	.string "{JPN}ひきわけです。$"
+
+FrontierCubeTester_Text_RentalCancelled:
+	.string "{JPN}しょうぶを とちゅうで やめました。\n"
+	.string "かちまけは ついていません。$"
+
+FrontierCubeTester_Text_RentalNoResult:
+	.string "{JPN}しょうぶの けっかを うけとれませんでした。\n"
+	.string "かちまけは ついていません。$"
+
+FrontierCubeTester_Text_RentalNotStarted:
+	.string "{JPN}しょうぶは はじまりませんでした。$"
 
 FrontierCubeTester_Text_Animation:
 	.string "{JPN}わざアニメ (じゅんびちゅう)$"

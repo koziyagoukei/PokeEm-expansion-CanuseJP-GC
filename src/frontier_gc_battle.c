@@ -36,6 +36,7 @@
 #include "gc_extension.h"
 #include "gc_ext/battle_protocol.h"
 #include "frontier_gc_battle.h"
+#include "frontier_gc_rental.h"
 
 // The largest request this mode can build (six Pokemon in all, every block at
 // its maximum), from the protocol's own formula, so the encoder never refuses one.
@@ -66,6 +67,7 @@ struct FrontierGcBattle
     u8 itemState;      // V17 ITEMS_*: simulated, or why every item is off
     u16 itemReason;    // the item (ITEMS_OFF_ITEM) or ability (ITEMS_OFF_ABILITY) that normalised them
     u8 gimmickState;   // V18 FGC_GIMMICK_ITEMS_*: the audited Z-Crystals and Mega Stones (AcceptGimmickItems)
+    bool8 rental;      // M4-B1n: the Cube Tester's rental battle (frontier_gc_rental.c), every strict rule
     u8 labGeneration;  // M4-B1d-0d debug lab: the exporter generation (0: FGC_EXPORT_GENERATION)
     bool8 e7Off;       // M4-B1d-b: the E7 gate closed; E7 elements are built as at generation 2
     u8 e7State;        // FGC_E7_* (FinishE7)
@@ -103,6 +105,7 @@ static EWRAM_DATA u8 sPendingRoster = 0;
 static EWRAM_DATA bool8 sPendingEndurance = FALSE;
 static EWRAM_DATA u16 sPendingLab = 0;
 static EWRAM_DATA bool8 sPendingStrictItems = FALSE;
+static EWRAM_DATA bool8 sPendingRental = FALSE;
 static EWRAM_DATA u8 sItemRefusal[64] = {0};  // a strict item refusal (outlives the battle data)
 enum
 {
@@ -4629,6 +4632,68 @@ static bool8 BuildFixtureEntries(BattleRequest *request, const u8 **reason)
     return TRUE;
 }
 
+// M4-B1n: the teams of frontier_gc_rental.c.
+static bool8 BuildRentalEntries(BattleRequest *request, const u8 **reason)
+{
+    u32 side, i;
+    GcExtension_SetExtraMons(sBattle->opponent, 2 * sBattle->count);
+    for (side = 0; side < 2; side++)
+    {
+        for (i = 0; i < sBattle->count; i++)
+        {
+            const u32 index = side * sBattle->count + i;
+            FrontierGcRental_CreateBattleMon(side, i, &sBattle->opponent[index]);
+#if TESTING
+            if (sBattle->testMons != NULL)
+                sBattle->opponent[index] = sBattle->testMons[index];
+#endif
+            if (FillEntry(GC_EXTRA_SLOT_BASE + index, side ? &request->opponent[i] : &request->player[i]) == 0)
+            {
+                *reason = side ? sText_NoOpponentMoves : sText_NoMoves;
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
+
+// The GameCube refuses an ability or a move it cannot run (RULE_STRICT_ABILITIES,
+// RULE_STRICT_MOVES). A rental battle is refused here already, before the link,
+// once E1 and E7 have settled what each one is sent as.
+static bool8 RentalAllRun(const BattleRequest *r, const u8 **reason)
+{
+    static const u8 noAbility[] = _("{ENG}Strict: ability not simulated: ");
+    static const u8 noMove[] = _("{ENG}Strict: move not simulated: ");
+    u32 side, i, m;
+    for (side = 0; side < 2; side++)
+    {
+        const BattleEntry *e = side ? r->opponent : r->player;
+        for (i = 0; i < (side ? r->opponent_count : r->player_count); i++)
+        {
+            const u8 *name = NULL;
+            if (e[i].mon.ability.cls == BACLASS_UNSUPPORTED)
+            {
+                StringCopy(sItemRefusal, noAbility);
+                name = gAbilitiesInfo[e[i].record.ability].name;
+            }
+            for (m = 0; m < MAX_MON_MOVES && name == NULL; m++)
+            {
+                if (e[i].record.moves[m] == MOVE_NONE || e[i].mon.moves[m].unsupported == 0)
+                    continue;
+                StringCopy(sItemRefusal, noMove);
+                name = GetMoveName(e[i].record.moves[m]);
+            }
+            if (name == NULL)
+                continue;
+            StringAppend(sItemRefusal, sText_Jpn);
+            StringAppend(sItemRefusal, name);
+            *reason = sItemRefusal;
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
 static bool8 BuildSingleEntries(BattleRequest *request, const struct Trainer *trainer, const u8 **reason)
 {
     s32 lead = FindLead(&request->player[0]);
@@ -5169,6 +5234,7 @@ static bool8 IsLegacySingle(void)
 
 #if TESTING
 static bool8 BuildTestEntries(BattleRequest *request, const u8 **reason);
+static EWRAM_DATA struct Pokemon *sTestRentalMons = NULL;
 #endif
 
 static bool8 BuildRequest(const u8 **reason)
@@ -5190,12 +5256,13 @@ static bool8 BuildRequest(const u8 **reason)
         return FALSE;
     }
 #if TESTING
-    if (sBattle->testMons ? !BuildTestEntries(request, reason) :
+    if (sBattle->testMons && !sBattle->rental ? !BuildTestEntries(request, reason) :
 #else
     if (
 #endif
         !(IsLegacySingle() ? BuildSingleEntries(request, trainer, reason)
           : sBattle->lab ? BuildLabEntries(request, reason)
+          : sBattle->rental ? BuildRentalEntries(request, reason)
                          : BuildFixtureEntries(request, reason)))
     {
         Free(request);
@@ -5241,6 +5308,8 @@ static bool8 BuildRequest(const u8 **reason)
         request->rules |= RULE_FIXED_SEED | (sLabFixtures[sBattle->lab].strict ? RULE_STRICT_ABILITIES : 0)
                         | (sLabFixtures[sBattle->lab].strict && request->version >= BATTLE_REQUEST_VERSION_WEATHER
                            ? RULE_STRICT_MOVES : 0);
+    if (sBattle->rental)
+        request->rules |= RULE_STRICT_ABILITIES | RULE_STRICT_MOVES;  // RULE_STRICT_ITEMS below
     // M4-B1d-0c: E1 abilities, once the rules that decide them are final.
     if (request->version >= BATTLE_REQUEST_VERSION_ABILITIES)
         ExportE1Abilities(request);
@@ -5289,7 +5358,7 @@ static bool8 BuildRequest(const u8 **reason)
         }
     }
     // M4-B1d-b: E7 once the rules are final, before the items are checked.
-    if (!FinishE7(request, reason))
+    if (!FinishE7(request, reason) || (sBattle->rental && !RentalAllRun(request, reason)))
     {
         Free(request);
         return FALSE;
@@ -5368,12 +5437,22 @@ static bool8 Init(const u8 **reason)
     sBattle->gen5Weather = sBattle->lab && sLabFixtures[sBattle->lab].gen5Weather;
     sBattle->gen7Terrain = sBattle->lab && sLabFixtures[sBattle->lab].gen7Terrain;
     sBattle->strictItems = sBattle->lab ? sLabFixtures[sBattle->lab].strictItems : sPendingStrictItems;
+    sBattle->rental = sPendingRental;
+    if (sBattle->rental)
+        sBattle->strictItems = TRUE;
     sBattle->gen3Items = sBattle->lab && sLabFixtures[sBattle->lab].gen3Items;
     sBattle->labGeneration = LabE1Of(sBattle->lab) != NULL ? LabE1Of(sBattle->lab)->generation : 0;
     sPendingStrictItems = FALSE;  // one battle only
+    sPendingRental = FALSE;
     sBattle->count = sBattle->roster && sBattle->format == BATTLE_FORMAT_DOUBLE ? 3 : sBattle->fieldCount;
     if (sBattle->lab)
         sBattle->count = sLabFixtures[sBattle->lab].count;
+    if (sBattle->rental)
+        sBattle->count = GC_RENTAL_TEAM;
+#if TESTING
+    if (sBattle->rental)
+        sBattle->testMons = sTestRentalMons;
+#endif
     sBattle->policy = IsLegacySingle() ? sPendingPolicy : RESULT_POLICY_DISPLAY_ONLY;
     sBattle->trainerId = sPendingTrainer;
     sBattle->environment = BattleSetup_GetEnvironmentId();
@@ -5568,6 +5647,26 @@ static void AppendNumber(u8 *dest, s32 value)
     StringAppend(dest, digits);
 }
 
+// M4-B1n: what the reception is told. Leaving, a lost link and a refusal are
+// never a loss.
+static u8 RentalOutcome(void)
+{
+    if (sBattle->resultAccepted)
+    {
+        switch (sBattle->result.outcome)
+        {
+        case OUTCOME_WIN:       return GC_RENTAL_WIN;
+        case OUTCOME_LOSE:      return GC_RENTAL_LOSE;
+        case OUTCOME_DRAW:      return GC_RENTAL_DRAW;
+        case OUTCOME_CANCELLED: return GC_RENTAL_CANCELLED;
+        default:                return GC_RENTAL_NOT_STARTED;  // the GameCube refused the battle
+        }
+    }
+    if (!sBattle->haveState || sBattle->multiState.outcome == OUTCOME_UNSUPPORTED)
+        return GC_RENTAL_NOT_STARTED;
+    return GC_RENTAL_NO_RESULT;
+}
+
 // Runs once, after the link is closed. Only the "apply" policy writes HP/PP,
 // only for a validated result, only to the same lead Pokemon, only once.
 static const u8 *Finish(bool8 *changedParty)
@@ -5575,6 +5674,8 @@ static const u8 *Finish(bool8 *changedParty)
     struct Pokemon *lead = &gParties[B_TRAINER_PLAYER][sBattle->leadSlot];
     u32 i, before;
 
+    if (sBattle->rental)
+        FrontierGcRental_SetOutcome(RentalOutcome());
     if (!sBattle->resultAccepted)
         return sText_NoResult;
     if (sBattle->policy != RESULT_POLICY_APPLY_HP_PP || sBattle->applied
@@ -6228,6 +6329,7 @@ void FrontierGcBattle_Start(void)
     sPendingRoster = 0;
     sPendingEndurance = FALSE;
     sPendingLab = 0;
+    sPendingRental = FALSE;
     if (gSpecialVar_0x8006 & 0x8000)
     {
         // V12 (multi-hook abilities); bits 11, 10, 9 keep V11, V10, V9 for regression runs.
@@ -6266,6 +6368,23 @@ void FrontierGcBattle_Start(void)
     }
 }
 
+// M4-B1n: the rental battle of frontier_gc_rental.c, which has made the teams.
+// Always Single, three a side, request V26 (exporter generation 4) and every
+// strict rule: it names the version itself, so a later one does not change it.
+void FrontierGcBattle_StartRental(void)
+{
+    sPendingPolicy = RESULT_POLICY_DISPLAY_ONLY;
+    sPendingTrainer = TRAINER_CALVIN_1;
+    sPendingFormat = BATTLE_FORMAT_SINGLE;
+    sPendingRoster = BATTLE_APP_VERSION_RECOVERY;
+    sPendingEndurance = FALSE;
+    sPendingLab = 0;
+    sPendingRental = TRUE;
+    sFrontierGcRosterMode = sFrontierGcBattleMode;
+    sFrontierGcRosterMode.appVersion = sPendingRoster;
+    GcStartMode(&sFrontierGcRosterMode);
+}
+
 // V17 strict items for the next battle started (formal use: results must be
 // exact): an item the GC cannot run refuses the battle instead of turning
 // every item off. Cleared once a battle starts.
@@ -6289,6 +6408,7 @@ void FrontierGcBattle_StartLab(void)
     sPendingRoster = sLabFixtures[fixture].version ? sLabFixtures[fixture].version : BATTLE_APP_VERSION_ABILITY_HOOKS;
     sPendingEndurance = FALSE;
     sPendingLab = fixture;
+    sPendingRental = FALSE;
     sFrontierGcRosterMode = sFrontierGcBattleMode;
     sFrontierGcRosterMode.appVersion = sPendingRoster;
     GcStartMode(&sFrontierGcRosterMode);
@@ -6556,5 +6676,31 @@ void FrontierGcBattle_TestExportPending(struct FrontierGcExportResult *result, s
         TRY_FREE_AND_SET_NULL(result->request);
     GcExtension_SetExtraMons(NULL, 0);
     FreeBattle();
+}
+
+// M4-B1n: the handler of the battle just asked for, to run init, onResult and
+// finish as the mode runner does.
+const struct GcModeHandler *FrontierGcBattle_TestMode(void)
+{
+    return sPendingRoster ? &sFrontierGcRosterMode : &sFrontierGcBattleMode;
+}
+
+u32 FrontierGcBattle_TestBattleId(void)
+{
+    return sBattle->battleId;
+}
+
+// The rental battle asked for with `mons` (three a side) in place of its own:
+// the refusals of the ordinary build, through the same Init.
+bool8 FrontierGcBattle_TestRentalRefusal(struct Pokemon *mons, const u8 **reason)
+{
+    bool8 built;
+    sTestRentalMons = mons;
+    *reason = NULL;
+    built = Init(reason);
+    sTestRentalMons = NULL;
+    if (built)
+        FreeBattle();
+    return built;
 }
 #endif
