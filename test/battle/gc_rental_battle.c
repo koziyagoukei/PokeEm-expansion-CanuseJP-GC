@@ -455,6 +455,38 @@ TEST("GC rental: one thing the GameCube cannot run refuses the battle before the
     EXPECT_EQ(FrontierGcRental_TakeOutcome(), GC_RENTAL_NOT_STARTED);
 }
 
+// Two teams of the M4-B1m investigation (its ids 2601 and 2602): every set is
+// strict alone, the battle of six is not, for one held Z-Crystal. They stay
+// refused: a control that sets are not to be judged one by one.
+TEST("GC rental: two battles of sets that are strict alone stay refused")
+{
+    static const struct { u16 item; u16 sets[BATTLE_MONS]; } teams[] = {
+        {ITEM_LYCANIUM_Z, {930, 1084, 1852, 256, 882, 1895}},
+        {ITEM_WATERIUM_Z, {386, 1972, 536, 1458, 343, 257}},
+    };
+    static const u8 itemText[] = _("{ENG}Strict items");
+    u32 i = 0, holders = 0;
+    bool32 built;
+    struct Pokemon *mons = AllocZeroed(BATTLE_MONS * sizeof(struct Pokemon));
+    const u8 *reason = NULL;
+    for (u32 k = 0; k < ARRAY_COUNT(teams); k++)
+        PARAMETRIZE { i = k; }
+    SeedRng(0x4231004D);
+    for (u32 k = 0; k < BATTLE_MONS; k++)
+    {
+        CreateFacilityMon(&gBattleFrontierMons[teams[i].sets[k]], 50, 31, 0x12345678, 0, &mons[k]);
+        holders += GetMonData(&mons[k], MON_DATA_HELD_ITEM) == teams[i].item;
+    }
+    EXPECT_EQ(holders, 1);
+    AskRental(0, 1, 2, 0);
+    built = FrontierGcBattle_TestRentalRefusal(mons, &reason);
+    GcExtension_SetExtraMons(NULL, 0);
+    Free(mons);
+    FrontierGcRental_TakeOutcome();
+    EXPECT(!built);
+    EXPECT(reason != NULL && memcmp(reason, itemText, StringLength(itemText)) == 0);
+}
+
 // ------------------------------------------------------- the save, and the rest
 
 static u32 Hash(u32 h, const void *data, u32 size)
