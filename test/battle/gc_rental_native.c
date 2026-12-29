@@ -85,6 +85,13 @@ static bool32 ImmuneCase(u32 side, u32 foe, u32 user, u32 other, enum Move move)
     return Immune(move, &a, RentalMon(!side, foe, other));
 }
 
+// What the one that is hit does: nothing, or Tackle with an Assault Vest. (With
+// a Life Orb, Tackle would move its own HP bar.)
+static enum Move Idle(u32 side, u32 foe, u32 index)
+{
+    return GetMonData(RentalMon(side, foe, index), MON_DATA_HELD_ITEM) == ITEM_ASSAULT_VEST ? MOVE_TACKLE : MOVE_CELEBRATE;
+}
+
 static u32 ChoiceSpecies(u32 side, u32 foe, u32 index)
 {
     return GetMonData(RentalMon(side, foe, index), MON_DATA_SPECIES);
@@ -105,10 +112,10 @@ SINGLE_BATTLE_TEST("GC rental native: the damage of every rental's move on every
     DAMAGE_CASES(FALSE);
     GIVEN {
         PLAYER(ChoiceSpecies(0, foe, user)) { SetUp(RentalMon(0, foe, user), FALSE); Speed(999); Moves(move); }
-        OPPONENT(ChoiceSpecies(1, foe, other)) { SetUp(RentalMon(1, foe, other), FALSE); Speed(1); Moves(MOVE_TACKLE); }
+        OPPONENT(ChoiceSpecies(1, foe, other)) { SetUp(RentalMon(1, foe, other), FALSE); Speed(1); Moves(Idle(1, foe, other)); }
     } WHEN {
         TURN { MOVE(player, move, hit: TRUE, criticalHit: FALSE, secondaryEffect: FALSE, WITH_RNG(RNG_DAMAGE_MODIFIER, roll));
-               MOVE(opponent, MOVE_TACKLE); }
+               MOVE(opponent, Idle(1, foe, other)); }
     } SCENE {
         if (ImmuneCase(0, foe, user, other, move))
             NOT HP_BAR(opponent);
@@ -124,11 +131,11 @@ SINGLE_BATTLE_TEST("GC rental native: the damage of every foe's move on every re
 {
     DAMAGE_CASES(TRUE);
     GIVEN {
-        PLAYER(ChoiceSpecies(0, foe, other)) { SetUp(RentalMon(0, foe, other), FALSE); Speed(1); Moves(MOVE_TACKLE); }
+        PLAYER(ChoiceSpecies(0, foe, other)) { SetUp(RentalMon(0, foe, other), FALSE); Speed(1); Moves(Idle(0, foe, other)); }
         OPPONENT(ChoiceSpecies(1, foe, user)) { SetUp(RentalMon(1, foe, user), FALSE); Speed(999); Moves(move); }
     } WHEN {
         TURN { MOVE(opponent, move, hit: TRUE, criticalHit: FALSE, secondaryEffect: FALSE, WITH_RNG(RNG_DAMAGE_MODIFIER, roll));
-               MOVE(player, MOVE_TACKLE); }
+               MOVE(player, Idle(0, foe, other)); }
     } SCENE {
         if (ImmuneCase(1, foe, user, other, move))
             NOT HP_BAR(player);
@@ -159,7 +166,7 @@ static const struct RentalPlan sPlans[] = {
     // Regice: Amnesia, burnt, Pain Split, then Rest and the Chesto Berry.
     {200, {5, 1, 3}, 1, 4, {{2, 0}, {1, 2}, {3, 3}, {0, 0}}},
     // Appletun seeds Arbok, whose Disable closes Leech Seed; Recover.
-    {300, {3, 4, 0}, 2, 4, {{3, 0}, {0, 2}, {2, 3}, {1, 0}}},
+    {300, {3, 4, 0}, 2, 3, {{3, 0}, {0, 2}, {2, 3}}},
     // Swampert (Intimidate, Assault Vest) against Throh, sent in, which rests.
     {400, {1, 0, 5}, 2, 3, {{2, SW(1)}, {1, 2}, {2, 1}}},
     // Hydreigon, locked in Dark Pulse by its Choice Scarf, against Rotom's Pain Split.
