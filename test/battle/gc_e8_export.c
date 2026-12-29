@@ -124,12 +124,13 @@ TEST("GC E8 export: the seven moves are their measured records at V26 and genera
 
 TEST("GC E8 export: with no generation named, V26 has the seven moves and V25 does not")
 {
-    struct Pokemon *mons = AllocZeroed(sizeof(struct Pokemon));
+    struct Pokemon *mons = AllocZeroed(2 * sizeof(struct Pokemon));  // one on each side
     for (u32 i = 0; i < ARRAY_COUNT(sCases); i++)
         for (u8 version = V25; version <= V26; version++)
         {
             struct FrontierGcExportResult r;
-            Snorlax(&mons[0], ITEM_NONE, MOVE_TACKLE, sCases[i].move, MOVE_NONE, MOVE_NONE);
+            for (u32 k = 0; k < 2; k++)
+                Snorlax(&mons[k], ITEM_NONE, MOVE_TACKLE, k == 0 ? sCases[i].move : MOVE_NONE, MOVE_NONE, MOVE_NONE);
             Export(&r, mons, 1, BATTLE_FORMAT_SINGLE, version, 0, FALSE);
             EXPECT(r.built && r.request != NULL);
             if (r.request != NULL)
