@@ -20,8 +20,9 @@
 // VAR_0x8004 to 0x8006), and the same Pokemon in the same format as an
 // explicit V26 request, plain and strict. Nothing an entry sends is changed.
 // gamecube/battle/battle_b1m.c reads the output and plays both on the GC core.
-//   B1M_ENTRY id=N name=.. var=HEX trainer=T asked=P built=B app=V version=V gen=G rules=HEX policy=P strict=S
+//   B1M_ENTRY id=N name=.. var=N trainer=T asked=P built=B app=V version=V gen=G rules=N policy=P strict=S
 //       format=F count=C lead=SLOT items=S
+//       (decimal: the test log has no %x)
 //   B1M_REQ id=N kind=now|v12|v26|strict of=N built=B len=L gen=G items=S by=ID e7=S
 //   B1M_REFUSAL id=N kind=.. text      B1M_HEX id=N kind=.. off=O hex=..
 
@@ -87,13 +88,8 @@ static bool32 Explicit(u32 id, const char *kind, struct Pokemon *mons, u8 format
     return built;
 }
 
-// The script special of an entry, then the request the mode builds for it.
-static bool32 RunEntry(u32 id, const char *name, u16 vars, u16 policy, u16 trainer)
+static void CallStart(u16 vars, u16 policy, u16 trainer)
 {
-    struct FrontierGcExportResult r;
-    struct FrontierGcPendingTest pending;
-    struct Pokemon *mons = AllocZeroed(MAX_MONS * sizeof(struct Pokemon));
-    bool32 built;
     gSpecialVar_0x8004 = policy;
     gSpecialVar_0x8005 = trainer;
     gSpecialVar_0x8006 = vars;
@@ -101,9 +97,19 @@ static bool32 RunEntry(u32 id, const char *name, u16 vars, u16 policy, u16 train
     ResetTasks();  // the mode itself is not opened
     ResetPaletteFadeControl();
     UnlockPlayerFieldControls();
+}
+
+// The script special of an entry, then the request the mode builds for it.
+static bool32 RunEntry(u32 id, const char *name, u16 vars, u16 policy, u16 trainer)
+{
+    struct FrontierGcExportResult r;
+    struct FrontierGcPendingTest pending;
+    struct Pokemon *mons = AllocZeroed(MAX_MONS * sizeof(struct Pokemon));
+    bool32 built;
+    CallStart(vars, policy, trainer);
     FrontierGcBattle_TestExportPending(&r, &pending, mons);
     built = r.built && r.request != NULL;
-    Test_MgbaPrintf("B1M_ENTRY id=%d name=%s var=%x trainer=%d asked=%d built=%d app=%d version=%d gen=%d rules=%x policy=%d strict=%d format=%d count=%d lead=%x items=%d reward=%d",
+    Test_MgbaPrintf("B1M_ENTRY id=%d name=%s var=%d trainer=%d asked=%d built=%d app=%d version=%d gen=%d rules=%d policy=%d strict=%d format=%d count=%d lead=%d items=%d reward=%d",
                     id, name, vars, trainer, policy, built, pending.appVersion, built ? r.request->version : 0,
                     pending.generation, built ? r.request->rules : 0, pending.policy, pending.strictItems,
                     built ? r.request->format : 0, pending.count, pending.leadSlot, r.itemState,
@@ -114,7 +120,7 @@ static bool32 RunEntry(u32 id, const char *name, u16 vars, u16 policy, u16 train
         const u8 format = r.request->format;
         EXPECT_EQ(pending.askedPolicy, policy);
         EXPECT_EQ(pending.generation, FGC_EXPORT_GENERATION_E8);
-        EXPECT_EQ(pending.policy, vars == 0 ? policy : 0);  // only the V1 Single can apply its result
+        EXPECT_EQ(pending.policy, 0);  // only the V1 Single can apply its result
         Explicit(id, "v26", mons, format, pending.count, V26, FALSE);
         Explicit(id, "strict", mons, format, pending.count, V26, TRUE);
     }
@@ -170,7 +176,26 @@ TEST("GC B1m entries: the fixture battles as their scripts send them, and as V26
 }
 
 // The V1 Single takes the player's own party. The party is the one the game
-// gives at the start (frontier_creator.c), in its two extreme choices.
+// gives at the start (frontier_creator.c), in its two extreme choices. A test
+// build has no trainer data (data.c: !TESTING), so the script special is
+// checked up to that point and the foe is the trainer's first Pokemon built by
+// hand from src/data/trainers.party; its nature and gender are not the game's.
+static void BuildLegacyFoe(struct Pokemon *mon, u16 trainer)
+{
+    static const enum Move steven[MAX_MON_MOVES] = {MOVE_TOXIC, MOVE_AERIAL_ACE, MOVE_SPIKES, MOVE_STEEL_WING};
+    if (trainer == TRAINER_STEVEN)
+    {
+        CreateMonWithIVs(mon, SPECIES_SKARMORY, 77, 0x4D0000 + SPECIES_SKARMORY, OTID_STRUCT_PLAYER_ID, 31);
+        for (u32 m = 0; m < MAX_MON_MOVES; m++)
+            SetMonMoveSlot(mon, steven[m], m);
+    }
+    else
+    {
+        CreateMonWithIVs(mon, SPECIES_POOCHYENA, 5, 0x4D0000 + SPECIES_POOCHYENA, OTID_STRUCT_PLAYER_ID, 0);
+        GiveMonInitialMoveset(mon);
+    }
+}
+
 TEST("GC B1m entries: the legacy Single with the party the game gives, and as V26")
 {
     static const struct { u16 id; const char *name; u16 policy, trainer, choices; } entries[] = {
@@ -183,13 +208,42 @@ TEST("GC B1m entries: the legacy Single with the party the game gives, and as V2
         {137, "debug_steven_b", 0, TRAINER_STEVEN, 15},
         {138, "debug_steven_apply_b", 1, TRAINER_STEVEN, 15},
     };
-    u32 i = 0;
+    struct FrontierGcExportResult r;
+    struct FrontierGcPendingTest pending;
+    struct Pokemon *mons = AllocZeroed(MAX_MONS * sizeof(struct Pokemon));
+    u32 i = 0, lead;
     for (u32 k = 0; k < ARRAY_COUNT(entries); k++)
         PARAMETRIZE_LABEL("%s", entries[k].name) { i = k; }
     GiveInitialParty(entries[i].choices);
     EXPECT_EQ(gPartiesCount[B_TRAINER_PLAYER], 5);
-    // A battle may be refused (no lead with a supported move): that is a finding, not a failure.
-    RunEntry(entries[i].id, entries[i].name, 0, entries[i].policy, entries[i].trainer);
+    CallStart(0, entries[i].policy, entries[i].trainer);
+    FrontierGcBattle_TestExportPending(&r, &pending, mons);
+    EXPECT(!r.built);  // no trainer data here
+    EXPECT_EQ(pending.appVersion, BATTLE_APP_VERSION);
+    EXPECT_EQ(pending.askedPolicy, entries[i].policy);
+    EXPECT(!pending.strictItems);
+    // FindLead: the first Pokemon with a move the V1 Single can run.
+    BuildLegacyFoe(&mons[1], entries[i].trainer);
+    for (lead = 0; lead < 5; lead++)
+    {
+        const struct FrontierGcExportTest t = {.roster = 0, .format = BATTLE_FORMAT_SINGLE, .count = 1, .mons = mons};
+        bool32 built;
+        mons[0] = gParties[B_TRAINER_PLAYER][lead];
+        FrontierGcBattle_TestExport(&t, &r);
+        built = r.built && r.request != NULL;
+        TRY_FREE_AND_SET_NULL(r.request);
+        if (built)
+            break;
+    }
+    Test_MgbaPrintf("B1M_LEGACY id=%d name=%s app=%d asked=%d lead=%d", entries[i].id, entries[i].name,
+                    pending.appVersion, pending.askedPolicy, lead);
+    if (lead < 5)
+    {
+        EXPECT(Explicit(entries[i].id, "now", mons, BATTLE_FORMAT_SINGLE, 1, 0, FALSE));
+        Explicit(entries[i].id, "v26", mons, BATTLE_FORMAT_SINGLE, 1, V26, FALSE);
+        Explicit(entries[i].id, "strict", mons, BATTLE_FORMAT_SINGLE, 1, V26, TRUE);
+    }
+    Free(mons);
 }
 
 // A route with the player's own party would need V26 for it: each of the nine
@@ -287,5 +341,34 @@ TEST("GC B1m teams: three against three from the Battle Frontier sets")
         }
     Test_MgbaPrintf("B1M_TEAMS chunk=%d teams=%d any=%d/%d strictsets=%d/%d double=%d", chunk, TEAMS, any[0], any[1],
                     strict[0], strict[1], strict[2]);
+    Free(mons);
+}
+
+// From which request version on a Cube Tester battle differs from what it is
+// today (V12): the same Pokemon at every version from V13 to V26, each beside
+// the V12 request (kind v12; the version under test has kind v26).
+//   id = 9000 + 100 x format + version
+// Run it alone (its output is long).
+TEST("GC B1m versions: the Cube Tester battles at every request version")
+{
+    struct FrontierGcExportResult r;
+    struct FrontierGcPendingTest pending;
+    struct Pokemon *mons = AllocZeroed(MAX_MONS * sizeof(struct Pokemon));
+    u32 format = 0, built = 0;
+    PARAMETRIZE { format = BATTLE_FORMAT_SINGLE; }
+    PARAMETRIZE { format = BATTLE_FORMAT_DOUBLE; }
+    PARAMETRIZE { format = BATTLE_FORMAT_TRIPLE; }
+    PARAMETRIZE { format = BATTLE_FORMAT_ROTATION; }
+    CallStart(0x8000 | format, 0, TRAINER_CALVIN_1);
+    FrontierGcBattle_TestExportPending(&r, &pending, mons);
+    EXPECT(r.built && r.request != NULL);
+    TRY_FREE_AND_SET_NULL(r.request);
+    for (u32 version = V12 + 1; version <= V26; version++)
+    {
+        const u32 id = 9000 + 100 * format + version;
+        built += Explicit(id, "v12", mons, format, pending.count, V12, FALSE);
+        built += Explicit(id, "v26", mons, format, pending.count, version, FALSE);
+    }
+    EXPECT_EQ(built, 2 * (V26 - V12));
     Free(mons);
 }
