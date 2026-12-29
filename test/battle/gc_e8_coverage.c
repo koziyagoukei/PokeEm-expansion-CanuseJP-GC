@@ -7,7 +7,7 @@
 
 // M4-B1i and M4-B1j (gba-gc-extension docs/b1i-e8-first-half.md 8,
 // b1j-e8-second-half.md 8): every gBattleFrontierMons set at request V25
-// (generation 3, what battles use), at V26 with the first half of E8 (as
+// (generation 3, what battles used before M4-B1l), at V26 with the first half of E8 (as
 // M4-B1i measured it) and at V26 with both (generation 4), under the
 // coverage set-up of gc_e7_coverage.c: the set is the player's lead (level 50,
 // IVs 31, personality 0x12345678) in a Single against a plain Snorlax. Four

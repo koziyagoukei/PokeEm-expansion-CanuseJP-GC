@@ -122,12 +122,29 @@ TEST("GC E8 export: the seven moves are their measured records at V26 and genera
     Free(mons);
 }
 
+TEST("GC E8 export: with no generation named, V26 has the seven moves and V25 does not")
+{
+    struct Pokemon *mons = AllocZeroed(sizeof(struct Pokemon));
+    for (u32 i = 0; i < ARRAY_COUNT(sCases); i++)
+        for (u8 version = V25; version <= V26; version++)
+        {
+            struct FrontierGcExportResult r;
+            Snorlax(&mons[0], ITEM_NONE, MOVE_TACKLE, sCases[i].move, MOVE_NONE, MOVE_NONE);
+            Export(&r, mons, 1, BATTLE_FORMAT_SINGLE, version, 0, FALSE);
+            EXPECT(r.built && r.request != NULL);
+            if (r.request != NULL)
+                EXPECT_EQ(r.request->player[0].mon.moves[1].unsupported, version == V26 ? 0 : UNSUP_EFFECT);
+            TRY_FREE_AND_SET_NULL(r.request);
+        }
+    Free(mons);
+}
+
 TEST("GC E8 export: other versions, generations and formats keep the seven moves unsupported")
 {
     struct Pokemon *mons = AllocZeroed(6 * sizeof(struct Pokemon));
     static const u8 cases[][3] = {  // version, generation, format
         {V24, GEN4, BATTLE_FORMAT_SINGLE}, {V25, GEN4, BATTLE_FORMAT_SINGLE}, {V25, GEN4, BATTLE_FORMAT_DOUBLE},
-        {V25, 0, BATTLE_FORMAT_SINGLE},    {V26, 0, BATTLE_FORMAT_SINGLE},    {V26, GEN3, BATTLE_FORMAT_SINGLE},
+        {V25, 0, BATTLE_FORMAT_SINGLE},    {V26, FGC_EXPORT_GENERATION_E1, BATTLE_FORMAT_SINGLE}, {V26, GEN3, BATTLE_FORMAT_SINGLE},
         {V26, GEN3, BATTLE_FORMAT_DOUBLE}, {V26, GEN4, BATTLE_FORMAT_TRIPLE}, {V26, GEN4, BATTLE_FORMAT_ROTATION},
         {BATTLE_APP_VERSION_EFFECTS, GEN4, BATTLE_FORMAT_SINGLE},
     };
