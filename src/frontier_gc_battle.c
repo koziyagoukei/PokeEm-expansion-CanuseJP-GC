@@ -6518,4 +6518,43 @@ void FrontierGcBattle_TestResolveMonMove(u8 roster, u8 format, struct Pokemon *m
     Free(sBattle);
     sBattle = saved;
 }
+
+// M4-B1m (gba-gc-extension docs/b1m-v26-migration-design.md): the battle that
+// the script special above it has just asked for (FrontierGcBattle_Start ran:
+// VAR_0x8004 to 0x8006 are read there, not here), built as the mode builds it
+// (Init), and the Pokemon it was built from. `mons`: the player's `count`,
+// then the opponent's. Nothing is changed that Init does not change.
+void FrontierGcBattle_TestExportPending(struct FrontierGcExportResult *result, struct FrontierGcPendingTest *pending,
+                                        struct Pokemon *mons)
+{
+    const u8 *reason = NULL;
+    u32 i;
+    memset(result, 0, sizeof(*result));
+    memset(pending, 0, sizeof(*pending));
+    pending->appVersion = sPendingRoster ? sFrontierGcRosterMode.appVersion : sFrontierGcBattleMode.appVersion;
+    pending->askedPolicy = sPendingPolicy;
+    pending->strictItems = sPendingStrictItems;
+    result->built = Init(&reason);
+    result->refusal = reason;
+    if (!result->built)
+        return;
+    FixTestEnvironment();
+    pending->generation = ExportGeneration();
+    pending->policy = sBattle->policy;
+    pending->count = sBattle->count;
+    pending->leadSlot = IsLegacySingle() ? sBattle->leadSlot : GC_EXTRA_SLOT_BASE;
+    for (i = 0; i < 2 * (u32)sBattle->count; i++)
+        mons[i] = *GcExtension_GetExportMon(!IsLegacySingle() ? GC_EXTRA_SLOT_BASE + i
+                                            : i == 0 ? sBattle->leadSlot : GC_EXTRA_SLOT_BASE);
+    result->itemState = sBattle->itemState;
+    result->itemReason = sBattle->itemReason;
+    result->gimmickState = sBattle->gimmickState;
+    result->e7State = sBattle->e7State;
+    result->e7GateBy = sBattle->e7GateBy;
+    result->request = AllocZeroed(sizeof(*result->request));
+    if (!battle_request_decode(sBattle->request, sBattle->requestLength, result->request))
+        TRY_FREE_AND_SET_NULL(result->request);
+    GcExtension_SetExtraMons(NULL, 0);
+    FreeBattle();
+}
 #endif

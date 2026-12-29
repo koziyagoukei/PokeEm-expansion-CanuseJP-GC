@@ -132,6 +132,19 @@ void FrontierGcBattle_TestExport(const struct FrontierGcExportTest *test, struct
 void FrontierGcBattle_TestExportFixture(u16 lab, u8 roster, u8 format, bool8 endurance, u16 trainer,
                                         struct FrontierGcExportResult *result);
 u16 FrontierGcBattle_TestLabCount(void);
+// M4-B1m: what FrontierGcBattle_Start asked for, and what Init made of it.
+struct FrontierGcPendingTest
+{
+    u8 appVersion;    // the version MODE announces
+    u8 askedPolicy;   // RESULT_POLICY_* from the script
+    u8 policy;        // ... and the one in the request
+    u8 generation;    // FGC_EXPORT_GENERATION_* in effect
+    u8 count;         // Pokemon per side
+    u8 leadSlot;      // the export slot of the first player Pokemon
+    bool8 strictItems;
+};
+void FrontierGcBattle_TestExportPending(struct FrontierGcExportResult *result, struct FrontierGcPendingTest *pending,
+                                        struct Pokemon *mons);
 // M4-B1k: a Lab's Pokemon (L194 on, no Frontier set) as the exporter builds it.
 struct FrontierGcLabMon
 {
