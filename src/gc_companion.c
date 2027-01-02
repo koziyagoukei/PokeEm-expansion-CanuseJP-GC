@@ -77,6 +77,8 @@ struct GcCompanion
     bool8 modeStarted;
     bool8 exitRequested;
     bool8 partyChanged;
+    bool8 leavePrompt;  // B was pressed on a screen that waits for the lost link
+    bool8 leaveYes;
     u32 exitMatch;
     u8 versionText[40];
 };
@@ -149,6 +151,11 @@ static const u8 sText_HelpCancel[] = _("{ENG}B: Cancel");
 static const u8 sText_HelpError[] = _("{ENG}A: Reconnect   B: Exit");
 static const u8 sText_HelpExit[] = _("{ENG}B: Exit");
 static const u8 sText_Slash[] = _("{ENG}/");
+static const u8 sText_QuitAsk[] = _("{JPN}たいせんを やめますか？");
+static const u8 sText_QuitYes[] = _("{JPN}はい");
+static const u8 sText_QuitNo[] = _("{JPN}いいえ");
+static const u8 sText_QuitCursor[] = _("{ENG}>");
+static const u8 sText_QuitHelp[] = _("{ENG}A{JPN}けってい {ENG}B{JPN}もどる");
 static const u8 sText_Eng[] = _("{ENG}");
 
 void GcStartMode(const struct GcModeHandler *handler)
@@ -196,6 +203,8 @@ static void SetState(u8 state)
 {
     sGc->state = state;
     sGc->timer = 0;
+    if (state >= GC_STATE_ACTIVE)
+        sGc->leavePrompt = FALSE;
     sGc->dirty = TRUE;
 }
 
@@ -219,6 +228,34 @@ bool8 GcExtension_IsExitRequested(void)
 void GcExtension_PrintLine(u8 windowId, const u8 *str, u8 x, u8 line, u8 color)
 {
     AddTextPrinterParameterized3(windowId, FONT_NORMAL, x, line * 16, sColors[color], TEXT_SKIP_DRAW, str);
+}
+
+void GcExtension_DrawQuitPrompt(u8 bodyWindow, u8 helpWindow, bool8 yes)
+{
+    GcExtension_PrintLine(bodyWindow, sText_QuitAsk, 0, 2, GC_COLOR_NORMAL);
+    GcExtension_PrintLine(bodyWindow, sText_QuitCursor, 0, yes ? 3 : 4, GC_COLOR_HIGHLIGHT);
+    GcExtension_PrintLine(bodyWindow, sText_QuitYes, 12, 3, yes ? GC_COLOR_HIGHLIGHT : GC_COLOR_NORMAL);
+    GcExtension_PrintLine(bodyWindow, sText_QuitNo, 12, 4, yes ? GC_COLOR_NORMAL : GC_COLOR_HIGHLIGHT);
+    GcExtension_PrintLine(helpWindow, sText_QuitHelp, 0, 0, GC_COLOR_NORMAL);
+}
+
+enum GcQuitAnswer GcExtension_QuitPromptKey(bool8 *yes)
+{
+    if (JOY_NEW(B_BUTTON))
+        return GC_QUIT_NO;
+    if (JOY_NEW(A_BUTTON))
+        return *yes ? GC_QUIT_YES : GC_QUIT_NO;
+    if (JOY_NEW(DPAD_UP) && !*yes)
+    {
+        *yes = TRUE;
+        return GC_QUIT_MOVED;
+    }
+    if (JOY_NEW(DPAD_DOWN) && *yes)
+    {
+        *yes = FALSE;
+        return GC_QUIT_MOVED;
+    }
+    return GC_QUIT_IDLE;
 }
 
 void GcExtension_SetExtraMons(struct Pokemon *mons, u8 count)
@@ -491,6 +528,11 @@ static void Redraw(void)
         break;
     }
     GcExtension_PrintLine(WIN_TITLE, title, 0, 0, GC_COLOR_NORMAL);
+    if (sGc->leavePrompt)
+    {
+        GcExtension_DrawQuitPrompt(WIN_BODY, WIN_HELP, sGc->leaveYes);
+        help = NULL;
+    }
     if (help != NULL)
         GcExtension_PrintLine(WIN_HELP, help, 0, 0, GC_COLOR_NORMAL);
     PutWindowTilemap(WIN_TITLE);
@@ -572,9 +614,27 @@ static void HandleInput(void)
     case GC_STATE_HANDSHAKE:
     case GC_STATE_SEND_PARTY:
     case GC_STATE_SEND_ASSETS:
-        if (JOY_NEW(B_BUTTON))
+        if (sGc->leavePrompt)
+        {
+            const enum GcQuitAnswer answer = GcExtension_QuitPromptKey(&sGc->leaveYes);
+            if (answer == GC_QUIT_IDLE)
+                break;
+            PlaySE(SE_SELECT);
+            sGc->leavePrompt = answer == GC_QUIT_MOVED;
+            sGc->dirty = TRUE;
+            if (answer == GC_QUIT_YES)
+                SetState(GC_STATE_RETURN_FIELD);
+        }
+        else if (JOY_NEW(B_BUTTON))
         {
             PlaySE(SE_SELECT);
+            if (sGc->handler->confirmLeave != NULL && sGc->handler->confirmLeave())
+            {
+                sGc->leavePrompt = TRUE;
+                sGc->leaveYes = FALSE;
+                sGc->dirty = TRUE;
+                break;
+            }
             SetState(GC_STATE_RETURN_FIELD);
         }
         break;

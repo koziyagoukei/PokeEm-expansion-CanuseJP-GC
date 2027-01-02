@@ -151,6 +151,7 @@ void FrontierGcBattle_TestExportPending(struct FrontierGcExportResult *result, s
 struct GcModeHandler;
 const struct GcModeHandler *FrontierGcBattle_TestMode(void);
 u32 FrontierGcBattle_TestBattleId(void);
+bool8 FrontierGcBattle_TestQuitPromptOpen(void);
 bool8 FrontierGcBattle_TestRentalRefusal(struct Pokemon *mons, const u8 **reason);
 // M4-B1k: a Lab's Pokemon (L194 on, no Frontier set) as the exporter builds it.
 struct FrontierGcLabMon

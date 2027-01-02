@@ -56,6 +56,9 @@ struct GcModeHandler
     // game's own UI graphics for this mode). Data must stay valid until the
     // next call. Same contract as the connector's own resolver.
     bool (*resolveAsset)(const AssetKey *key, AssetInfo *info, const u8 **data);
+    // Optional: TRUE while leaving would throw something away. B on the screens
+    // that wait for a lost link then asks first (GcExtension_QuitPromptKey).
+    bool8 (*confirmLeave)(void);
 };
 
 // Release number sent in CAPS (0 = development build, accepts any host).
@@ -70,6 +73,11 @@ void GcExtension_Redraw(void);
 void GcExtension_RequestExit(void);
 bool8 GcExtension_IsExitRequested(void);
 void GcExtension_PrintLine(u8 windowId, const u8 *str, u8 x, u8 line, u8 color);
+// "Stop the battle?", No chosen first: body lines 2 to 4 and the help line.
+// The key handling takes new presses only, so holding or tapping B never says Yes.
+enum GcQuitAnswer { GC_QUIT_IDLE, GC_QUIT_MOVED, GC_QUIT_NO, GC_QUIT_YES };
+void GcExtension_DrawQuitPrompt(u8 bodyWindow, u8 helpWindow, bool8 yes);
+enum GcQuitAnswer GcExtension_QuitPromptKey(bool8 *yes);
 void GcExtension_SetExtraMons(struct Pokemon *mons, u8 count);
 struct Pokemon *GcExtension_GetExportMon(u32 slot);
 bool8 GcExtension_BuildRecord(u32 slot, PokemonRecord *record);

@@ -43,7 +43,7 @@
 #define REQUEST_CAPACITY BATTLE_REQUEST_MAX_BYTES(PARTY_SIZE, NUMBER_OF_MON_TYPES)
 STATIC_ASSERT(MAX_MON_MOVES == 4, GcRequestFourMoves);
 
-enum GbaScreen { SCREEN_PREPARE, SCREEN_COMMAND, SCREEN_MOVES, SCREEN_TARGET, SCREEN_REPLACE, SCREEN_SWITCH, SCREEN_PIVOT, SCREEN_WAIT, SCREEN_ENDED };
+enum GbaScreen { SCREEN_PREPARE, SCREEN_COMMAND, SCREEN_MOVES, SCREEN_TARGET, SCREEN_REPLACE, SCREEN_SWITCH, SCREEN_PIVOT, SCREEN_QUIT, SCREEN_WAIT, SCREEN_ENDED };
 
 struct FrontierGcBattle
 {
@@ -86,6 +86,8 @@ struct FrontierGcBattle
     u8 reserveMask, struggleMask;
     BattleMultiAction multiAction;
     u8 screen;
+    u8 quitFrom;       // SCREEN_QUIT: the screen B was pressed on
+    bool8 quitYes;
     u8 cursor;
     u8 supportedMask;
     BattleState state;
@@ -5821,6 +5823,9 @@ static void DrawSingle(u8 body, u8 help)
         }
         GcExtension_PrintLine(help, sText_HelpMoves, 0, 0, GC_COLOR_NORMAL);
         break;
+    case SCREEN_QUIT:
+        GcExtension_DrawQuitPrompt(body, help, sBattle->quitYes);
+        break;
     case SCREEN_TARGET:
     case SCREEN_REPLACE:
     case SCREEN_SWITCH:
@@ -5839,6 +5844,29 @@ static void DrawSingle(u8 body, u8 help)
         GcExtension_PrintLine(help, sText_HelpEnded, 0, 0, GC_COLOR_NORMAL);
         break;
     }
+}
+
+// The screens where B gives the battle up ask first. Nothing is sent and
+// nothing chosen changes before Yes: the GameCube keeps waiting for the same
+// command, with the commands already given for this turn.
+static void OpenQuitPrompt(void)
+{
+    sBattle->quitFrom = sBattle->screen;
+    sBattle->quitYes = FALSE;
+    sBattle->screen = SCREEN_QUIT;
+}
+
+// TRUE on Yes. No and B go back to the screen B was pressed on.
+static bool8 InputQuitPrompt(void)
+{
+    const enum GcQuitAnswer answer = GcExtension_QuitPromptKey(&sBattle->quitYes);
+    if (answer == GC_QUIT_IDLE)
+        return FALSE;
+    if (answer != GC_QUIT_MOVED)
+        sBattle->screen = sBattle->quitFrom;
+    PlaySE(SE_SELECT);
+    GcExtension_Redraw();
+    return answer == GC_QUIT_YES;
 }
 
 static bool8 MoveUsable(u8 slot)
@@ -5865,10 +5893,16 @@ static void InputSingle(void)
         else if (JOY_NEW(B_BUTTON))
         {
             PlaySE(SE_SELECT);
+            OpenQuitPrompt();
+            GcExtension_Redraw();
+        }
+        break;
+    case SCREEN_QUIT:
+        if (InputQuitPrompt())
+        {
             sBattle->pending.turn = sBattle->state.turn;
             sBattle->pending.action = BACTION_FORFEIT;
             sBattle->screen = SCREEN_WAIT;
-            GcExtension_Redraw();
         }
         break;
     case SCREEN_MOVES:
@@ -6081,6 +6115,12 @@ static void DrawMulti(u8 body, u8 help)
     }
     DrawPositions(body, 1, 0, sBattle->screen == SCREEN_TARGET ? sBattle->target : BATTLE_SLOT_NONE,
                   sBattle->screen == SCREEN_TARGET ? state->targets[pos][sBattle->cursor] : 7);
+    if (sBattle->screen == SCREEN_QUIT)
+    {
+        GcExtension_DrawQuitPrompt(body, help, sBattle->quitYes);
+        DrawItemNotice(body);
+        return;
+    }
     if (sBattle->screen == SCREEN_REPLACE || sBattle->screen == SCREEN_SWITCH || sBattle->screen == SCREEN_PIVOT)
     {
         static const u8 choose[] = _("{ENG}Choose a reserve for ");
@@ -6210,7 +6250,7 @@ static void InputMulti(void)
         else if (JOY_NEW(SELECT_BUTTON) && (state->flags & BATTLE_MULTI_SHIFT))
             QueueMultiAction(BACTION_SHIFT, 0);
         else if (JOY_NEW(B_BUTTON))
-            QueueMultiAction(BACTION_FORFEIT, 0);
+            OpenQuitPrompt();
         else if (JOY_NEW(A_BUTTON) && (sBattle->struggleMask & (1u << pos)))
             QueueMultiAction(BACTION_STRUGGLE, 0);
         else if (JOY_NEW(A_BUTTON) && mask)
@@ -6262,11 +6302,15 @@ static void InputMulti(void)
             if (sBattle->screen == SCREEN_SWITCH)
                 sBattle->screen = SCREEN_COMMAND;
             else
-                QueueMultiAction(BACTION_FORFEIT, 0);
+                OpenQuitPrompt();
         }
         else
             return;
         break;
+    case SCREEN_QUIT:
+        if (InputQuitPrompt())
+            QueueMultiAction(BACTION_FORFEIT, 0);
+        return;
     case SCREEN_ENDED:
         if (!JOY_NEW(A_BUTTON))
             return;
@@ -6295,6 +6339,12 @@ static void Input(void)
         InputMulti();
 }
 
+// A battle that has begun and has no result yet.
+static bool8 ConfirmLeave(void)
+{
+    return sBattle != NULL && sBattle->haveState && !sBattle->resultAccepted;
+}
+
 static const struct GcModeHandler sFrontierGcBattleMode =
 {
     .modeId = GC_MODE_BATTLE,
@@ -6310,6 +6360,7 @@ static const struct GcModeHandler sFrontierGcBattleMode =
     .finish = Finish,
     .free = FreeBattle,
     .resolveAsset = FrontierGcBattle_ResolveAsset,
+    .confirmLeave = ConfirmLeave,
 };
 
 // Script special (waitstate): VAR_0x8004 = result policy (0 show, 1 apply
@@ -6683,6 +6734,11 @@ void FrontierGcBattle_TestExportPending(struct FrontierGcExportResult *result, s
 const struct GcModeHandler *FrontierGcBattle_TestMode(void)
 {
     return sPendingRoster ? &sFrontierGcRosterMode : &sFrontierGcBattleMode;
+}
+
+bool8 FrontierGcBattle_TestQuitPromptOpen(void)
+{
+    return sBattle->screen == SCREEN_QUIT;
 }
 
 u32 FrontierGcBattle_TestBattleId(void)
