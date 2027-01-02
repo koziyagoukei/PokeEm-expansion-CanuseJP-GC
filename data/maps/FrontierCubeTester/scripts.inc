@@ -79,9 +79,33 @@ FrontierCubeTester_EventScript_Battle::
 @ Rental battle (src/frontier_gc_rental.c, include/frontier_gc_rental.h):
 @ three of six fixed Pokemon, made in the mode's own memory. The outcome is
 @ taken once and only told; nothing is written to the save.
+@ VAR_0x8004: GC_RENTAL_SINGLE (0) or GC_RENTAL_DOUBLE (1).
 FrontierCubeTester_EventScript_Rental::
+	message FrontierCubeTester_Text_RentalFormat
+	waitmessage
+	dynmultipush FrontierCubeTester_Text_Single, 0
+	dynmultipush FrontierCubeTester_Text_Double, 1
+	dynmultipush FrontierCubeTester_Text_Quit, 2
+	dynmultistack 0, 0, FALSE, 3, 0, 0, DYN_MULTICHOICE_CB_NONE
+	closemessage
+	switch VAR_RESULT
+	case 0, FrontierCubeTester_EventScript_RentalSingle
+	case 1, FrontierCubeTester_EventScript_RentalDouble
+	goto FrontierCubeTester_EventScript_Menu
+
+FrontierCubeTester_EventScript_RentalSingle::
 	msgbox FrontierCubeTester_Text_RentalRules, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, FrontierCubeTester_EventScript_Menu
+	setvar VAR_0x8004, 0
+	goto FrontierCubeTester_EventScript_RentalChoose
+
+FrontierCubeTester_EventScript_RentalDouble::
+	msgbox FrontierCubeTester_Text_RentalDoubleRules, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, FrontierCubeTester_EventScript_Menu
+	setvar VAR_0x8004, 1
+	goto FrontierCubeTester_EventScript_RentalChoose
+
+FrontierCubeTester_EventScript_RentalChoose::
 	closemessage
 	special FrontierGcRental_Choose
 	waitstate
@@ -179,6 +203,20 @@ FrontierCubeTester_Text_Rental:
 FrontierCubeTester_Text_RentalRules:
 	.string "{JPN}レンタルの 6ぴきから 3びき えらんで\n"
 	.string "シングルバトルを します。\p"
+	.string "つかえるのは レンタルだけです。\n"
+	.string "きろくと ごほうびは ありません。\p"
+	.string "きゅうしょと メガシンカなどの\n"
+	.string "とくしゅな ちからも ありません。\p"
+	.string "ポケモンを えらびますか？$"
+
+FrontierCubeTester_Text_RentalFormat:
+	.string "{JPN}どちらの しょうぶに しますか？$"
+
+FrontierCubeTester_Text_RentalDoubleRules:
+	.string "{JPN}レンタルの 6ぴきから 3びき えらんで\n"
+	.string "ダブルバトルを します。\p"
+	.string "さいしょの 2ひきが せんぱつで\n"
+	.string "3びきめは ひかえです。\p"
 	.string "つかえるのは レンタルだけです。\n"
 	.string "きろくと ごほうびは ありません。\p"
 	.string "きゅうしょと メガシンカなどの\n"

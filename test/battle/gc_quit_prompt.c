@@ -25,13 +25,16 @@ static void AfterStart(void)
     UnlockPlayerFieldControls();
 }
 
-static const struct GcModeHandler *Begin(u32 format, bool32 rental)
+enum { RENTAL_SINGLE = 1, RENTAL_DOUBLE = 2 };
+
+static const struct GcModeHandler *Begin(u32 format, u32 rental)
 {
     const struct GcModeHandler *mode;
     const u8 *reason = NULL;
     if (rental)
     {
         const u8 picks[GC_RENTAL_TEAM] = {1, 0, 2};
+        FrontierGcRental_TestSetFormat(rental == RENTAL_DOUBLE ? GC_RENTAL_DOUBLE : GC_RENTAL_SINGLE);
         FrontierGcRental_TestSetTeam(picks, 0);
         FrontierGcBattle_StartRental();
     }
@@ -77,6 +80,8 @@ static void Hold(const struct GcModeHandler *mode, u16 key, u32 frames)
     gMain.newKeys = gMain.heldKeys = gMain.newAndRepeatedKeys = 0;
 }
 
+static EWRAM_DATA u8 sClosedSlots = 0;  // move slots that the GameCube says cannot be chosen
+
 static void SendState(const struct GcModeHandler *mode, u32 phase, u32 active, u32 actor, u32 token, u32 reserves)
 {
     BattleRosterState *s = AllocZeroed(sizeof(*s));
@@ -98,7 +103,7 @@ static void SendState(const struct GcModeHandler *mode, u32 phase, u32 active, u
         for (u32 m = 0; m < MAX_MON_MOVES; m++)
         {
             s->field_state.pp[pos][m] = 7;
-            s->field_state.targets[pos][m] = (1u << active) - 1;
+            s->field_state.targets[pos][m] = sClosedSlots & (1u << m) ? 0 : (1u << active) - 1;
         }
     for (u32 i = 0; i < BATTLE_MAX_PER_SIDE; i++)
         s->player[i] = (BattleFieldMon){i < 3 ? GC_EXTRA_SLOT_BASE + i : BATTLE_SLOT_NONE, i < 3 ? 50 : 0, i < 3 ? 50 : 0};
@@ -299,6 +304,90 @@ TEST("GC quit prompt: a new state closes the prompt, and leaving a begun battle 
     EXPECT_NOTHING_SENT(mode);
     Press(mode, B_BUTTON);
     Press(mode, A_BUTTON);  // on No again
+    EXPECT_NOTHING_SENT(mode);
+    End(mode);
+}
+
+// M4-B1p: the Double rental battle.
+
+TEST("GC rental Double: B steps back to another move and target, and sends nothing")
+{
+    const struct GcModeHandler *mode = Begin(0, RENTAL_DOUBLE);
+    BattleMultiAction a;
+    SendState(mode, BPHASE_CHOOSE, 2, 0, 40, 1u << 2);
+    Press(mode, A_BUTTON);    // the moves
+    Press(mode, A_BUTTON);    // the first move's target, the left foe
+    Press(mode, DPAD_RIGHT);  // the right foe
+    Press(mode, B_BUTTON);    // the moves
+    EXPECT_NOTHING_SENT(mode);
+    Press(mode, DPAD_DOWN);
+    Press(mode, A_BUTTON);    // the second move's target, from the left again
+    Press(mode, B_BUTTON);
+    Press(mode, B_BUTTON);    // the command
+    EXPECT(!FrontierGcBattle_TestQuitPromptOpen());
+    EXPECT_NOTHING_SENT(mode);
+    Press(mode, START_BUTTON);  // the reserve
+    Press(mode, B_BUTTON);
+    EXPECT_NOTHING_SENT(mode);
+    Press(mode, A_BUTTON);
+    Press(mode, DPAD_DOWN);
+    Press(mode, DPAD_DOWN);
+    Press(mode, A_BUTTON);
+    Press(mode, DPAD_RIGHT);
+    Press(mode, A_BUTTON);
+    a = Sent(mode);
+    EXPECT_EQ(a.action, BACTION_MOVE);
+    EXPECT_EQ(a.actor, 0);
+    EXPECT_EQ(a.move_slot, 2);
+    EXPECT_EQ(a.target, 1);
+    // The second one: back from its target to the command and on to the reserve.
+    SendState(mode, BPHASE_CHOOSE, 2, 1, 41, 1u << 2);
+    Press(mode, A_BUTTON);
+    Press(mode, A_BUTTON);
+    Press(mode, B_BUTTON);
+    Press(mode, B_BUTTON);
+    Press(mode, B_BUTTON);
+    EXPECT(FrontierGcBattle_TestQuitPromptOpen());
+    Press(mode, B_BUTTON);
+    EXPECT_NOTHING_SENT(mode);
+    Press(mode, START_BUTTON);
+    Press(mode, A_BUTTON);
+    a = Sent(mode);
+    EXPECT_EQ(a.action, BACTION_SWITCH);
+    EXPECT_EQ(a.actor, 1);
+    EXPECT_EQ(a.target, 2);
+    EXPECT_EQ(a.token, 41);
+    End(mode);
+}
+
+TEST("GC rental Double: a move the GameCube closes is passed over and never sent")
+{
+    const struct GcModeHandler *mode = Begin(0, RENTAL_DOUBLE);
+    BattleMultiAction a;
+    sClosedSlots = 1u << 0 | 1u << 2;  // as Assault Vest closes status moves
+    SendState(mode, BPHASE_CHOOSE, 2, 0, 50, 1u << 2);
+    sClosedSlots = 0;
+    Press(mode, A_BUTTON);  // on the first open one, slot 1
+    for (u32 i = 0; i < 6; i++)
+    {
+        Press(mode, i & 2 ? DPAD_UP : DPAD_DOWN);
+        Press(mode, A_BUTTON);  // its target
+        EXPECT_NOTHING_SENT(mode);
+        Press(mode, B_BUTTON);
+    }
+    Press(mode, A_BUTTON);
+    Press(mode, A_BUTTON);
+    a = Sent(mode);
+    EXPECT_EQ(a.action, BACTION_MOVE);
+    EXPECT(a.move_slot == 1 || a.move_slot == 3);
+    End(mode);
+    // Every slot closed: A opens nothing.
+    mode = Begin(0, RENTAL_DOUBLE);
+    sClosedSlots = 0xF;
+    SendState(mode, BPHASE_CHOOSE, 2, 0, 60, 1u << 2);
+    sClosedSlots = 0;
+    for (u32 i = 0; i < 4; i++)
+        Press(mode, A_BUTTON);
     EXPECT_NOTHING_SENT(mode);
     End(mode);
 }

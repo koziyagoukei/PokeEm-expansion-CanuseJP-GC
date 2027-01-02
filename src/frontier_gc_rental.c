@@ -1,6 +1,7 @@
-// Frontier content (M4-B1n, gba-gc-extension docs/b1n-rental-battle.md): the
-// Cube Tester's rental battle: the teams, the choice screen and the outcome
-// handed back to the reception.
+// Frontier content (M4-B1n and M4-B1p, gba-gc-extension docs/b1n-rental-battle.md
+// and b1p-rental-double.md): the Cube Tester's rental battles, Single and
+// Double: the teams, the choice screen and the outcome handed back to the
+// reception.
 //
 // Every Pokemon is made when it is needed from a fixed Battle Frontier set with
 // a fixed seed (CreateRental), so the one on the choice screen and the one sent
@@ -39,21 +40,46 @@
 // All of these sets are strict at request V26, exporter generation 4, and so is
 // every battle they make: 120 ordered choices against each of the three teams
 // (test/battle/gc_rental_battle.c). Do not change one without that test.
-static const u16 sRentals[GC_RENTAL_CHOICES] =
+//
+// The Double teams (test/battle/gc_rental_double.c) have none of the three
+// moves that can be aimed at the partner in the game and not here: Pain Split,
+// Strength Sap and Leech Seed. That is why they are not the Single teams.
+static const u16 sRentals[][GC_RENTAL_CHOICES] =
 {
-    FRONTIER_MON_TALONFLAME_3,  // Taunt, Roost; Rocky Helmet
-    FRONTIER_MON_SWAMPERT_3,    // Assault Vest
-    FRONTIER_MON_HYDREIGON_3,   // Choice Scarf
-    FRONTIER_MON_APPLETUN_1,    // Leech Seed; Leftovers
-    FRONTIER_MON_LUCARIO_3,     // Life Orb
-    FRONTIER_MON_REGICE_3,      // Rest; Chesto Berry
+    [GC_RENTAL_SINGLE] =
+    {
+        FRONTIER_MON_TALONFLAME_3,  // Taunt, Roost; Rocky Helmet
+        FRONTIER_MON_SWAMPERT_3,    // Assault Vest
+        FRONTIER_MON_HYDREIGON_3,   // Choice Scarf
+        FRONTIER_MON_APPLETUN_1,    // Leech Seed; Leftovers
+        FRONTIER_MON_LUCARIO_3,     // Life Orb
+        FRONTIER_MON_REGICE_3,      // Rest; Chesto Berry
+    },
+    [GC_RENTAL_DOUBLE] =
+    {
+        FRONTIER_MON_ZAPDOS_1,      // Discharge, Heat Wave, Roost; Life Orb
+        FRONTIER_MON_SWAMPERT_3,    // Earthquake, Flip Turn; Assault Vest
+        FRONTIER_MON_HYDREIGON_3,   // Levitate; Choice Scarf
+        FRONTIER_MON_CRESSELIA_3,   // Thunder Wave, Moonlight, Levitate; Rocky Helmet
+        FRONTIER_MON_JIRACHI_2,     // Wish, Protect; Leftovers
+        FRONTIER_MON_ESPATHRA_3,    // Dazzling Gleam, Speed Boost; Focus Sash
+    },
 };
 
-static const u16 sFoes[GC_RENTAL_FOES][GC_RENTAL_TEAM] =
+static const u16 sFoes[][GC_RENTAL_FOES][GC_RENTAL_TEAM] =
 {
-    {FRONTIER_MON_MISMAGIUS_2, FRONTIER_MON_TAUROS_PALDEA_COMBAT_1, FRONTIER_MON_ARCANINE_3},  // Taunt, Pain Split; Choice Scarf
-    {FRONTIER_MON_ROTOM_WASH_1, FRONTIER_MON_GRANBULL_1, FRONTIER_MON_FLAMIGO_3},              // Pain Split; Assault Vest
-    {FRONTIER_MON_ARBOK_2, FRONTIER_MON_THROH_3, FRONTIER_MON_SWELLOW_2},                      // Disable; Rest, Sleep Talk; Choice Specs
+    [GC_RENTAL_SINGLE] =
+    {
+        {FRONTIER_MON_MISMAGIUS_2, FRONTIER_MON_TAUROS_PALDEA_COMBAT_1, FRONTIER_MON_ARCANINE_3},  // Taunt, Pain Split; Choice Scarf
+        {FRONTIER_MON_ROTOM_WASH_1, FRONTIER_MON_GRANBULL_1, FRONTIER_MON_FLAMIGO_3},              // Pain Split; Assault Vest
+        {FRONTIER_MON_ARBOK_2, FRONTIER_MON_THROH_3, FRONTIER_MON_SWELLOW_2},                      // Disable; Rest, Sleep Talk; Choice Specs
+    },
+    [GC_RENTAL_DOUBLE] =
+    {
+        {FRONTIER_MON_GRANBULL_1, FRONTIER_MON_TALONFLAME_3, FRONTIER_MON_VIKAVOLT_3},   // Earthquake beside a Flying type; Taunt, Roost
+        {FRONTIER_MON_HELIOLISK_1, FRONTIER_MON_LANTURN_1, FRONTIER_MON_SANDACONDA_1},   // Surf beside Water Absorb; Rest
+        {FRONTIER_MON_ARBOK_2, FRONTIER_MON_STUNFISK_3, FRONTIER_MON_FLAMIGO_3},         // Disable; Discharge, Rest, Sleep Talk
+    },
 };
 
 #define RENTAL_OT_ID 0x47435254  // "GCRT"
@@ -65,6 +91,7 @@ static EWRAM_DATA struct
     u8 count;
     u8 foe;
     u8 outcome;
+    u8 format;  // GC_RENTAL_SINGLE, GC_RENTAL_DOUBLE
 } sRental = {0};
 
 static void CreateRental(u16 set, struct Pokemon *mon)
@@ -79,7 +106,12 @@ static void CreateRental(u16 set, struct Pokemon *mon)
 
 void FrontierGcRental_CreateBattleMon(u32 side, u32 index, struct Pokemon *mon)
 {
-    CreateRental(side ? sFoes[sRental.foe][index] : sRentals[sRental.picks[index]], mon);
+    CreateRental(side ? sFoes[sRental.format][sRental.foe][index] : sRentals[sRental.format][sRental.picks[index]], mon);
+}
+
+bool32 FrontierGcRental_IsDouble(void)
+{
+    return sRental.format == GC_RENTAL_DOUBLE;
 }
 
 // ---------------------------------------------------------------- choice
@@ -130,9 +162,10 @@ static u32 HandleChoiceKey(u16 keys, u8 *cursor)
     return KEY_STAY;
 }
 
-static void OpenChoice(void)
+static void OpenChoice(u32 format)
 {
     memset(&sRental, 0, sizeof(sRental));  // nothing of the battle before
+    sRental.format = format;
 }
 
 // ---------------------------------------------------------------- screen
@@ -181,6 +214,7 @@ static const u8 sText_HelpStats[] = _("{ENG}A{JPN}えらぶ {ENG}B{JPN}とりけ
 static const u8 sText_HelpConfirm[] = _("{ENG}A{JPN}はじめる {ENG}B{JPN}えらびなおす");
 static const u8 sText_Cursor[] = _("{ENG}>");
 static const u8 sText_Lead[] = _("{JPN}せんぱつ");
+static const u8 sText_Reserve[] = _("{JPN}ひかえ");
 static const u8 sText_Item[] = _("{JPN}どうぐ");
 static const u8 sText_Ability[] = _("{JPN}とくせい");
 static const u8 sText_Nature[] = _("{JPN}せいかく");
@@ -274,6 +308,11 @@ static void Redraw(void)
                       24, 1 + i, COLOR_NORMAL);
         }
         Print(WIN_INFO, sText_Lead, 0, 1, COLOR_LABEL);
+        if (FrontierGcRental_IsDouble())
+        {
+            Print(WIN_INFO, sText_Lead, 0, 2, COLOR_LABEL);
+            Print(WIN_INFO, sText_Reserve, 0, 3, COLOR_LABEL);
+        }
     }
     else
     {
@@ -391,7 +430,7 @@ static void CB2_InitRental(void)
         sScreen->iconSpriteId = MAX_SPRITES;
         sScreen->shown = GC_RENTAL_CHOICES;
         for (i = 0; i < GC_RENTAL_CHOICES; i++)
-            CreateRental(sRentals[i], &sScreen->mons[i]);
+            CreateRental(sRentals[sRental.format][i], &sScreen->mons[i]);
         Redraw();
         gMain.state++;
         break;
@@ -420,7 +459,7 @@ static void Task_WaitFadeOut(u8 taskId)
 
 void FrontierGcRental_Choose(void)
 {
-    OpenChoice();
+    OpenChoice(gSpecialVar_0x8004 == GC_RENTAL_DOUBLE ? GC_RENTAL_DOUBLE : GC_RENTAL_SINGLE);
     gSpecialVar_Result = FALSE;
     LockPlayerFieldControls();
     BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
@@ -456,17 +495,22 @@ u16 FrontierGcRental_TakeOutcome(void)
 #if TESTING
 u16 FrontierGcRental_TestSet(bool32 foe, u32 team, u32 index)
 {
-    return foe ? sFoes[team][index] : sRentals[index];
+    return foe ? sFoes[sRental.format][team][index] : sRentals[sRental.format][index];
 }
 
 void FrontierGcRental_TestCreateChoice(u32 choice, struct Pokemon *mon)
 {
-    CreateRental(sRentals[choice], mon);
+    CreateRental(sRentals[sRental.format][choice], mon);
+}
+
+void FrontierGcRental_TestSetFormat(u32 format)
+{
+    OpenChoice(format);
 }
 
 void FrontierGcRental_TestSetTeam(const u8 *picks, u32 foe)
 {
-    OpenChoice();
+    OpenChoice(sRental.format);
     memcpy(sRental.picks, picks, sizeof(sRental.picks));
     sRental.count = GC_RENTAL_TEAM;
     sRental.foe = foe;
@@ -486,7 +530,7 @@ static EWRAM_DATA u8 sTestCursor = 0;
 
 void FrontierGcRental_TestOpenChoice(void)
 {
-    OpenChoice();
+    OpenChoice(sRental.format);
     sTestCursor = 0;
 }
 

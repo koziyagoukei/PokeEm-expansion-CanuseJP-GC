@@ -135,7 +135,7 @@ static const u8 sText_Draw[] = _("{ENG}Draw.");
 static const u8 sText_Lose[] = _("{ENG}LOSE...");
 static const u8 sText_Cancelled[] = _("{ENG}Battle cancelled.");
 static const u8 sText_Refused[] = _("{ENG}Battle not supported.");
-static const u8 sText_HelpCommand[] = _("{ENG}A: Fight   B: Forfeit");
+static const u8 sText_HelpCommand[] = _("{ENG}A: Fight   B: Quit?");
 static const u8 sText_HelpMoves[] = _("{ENG}A: Use move   B: Back");
 static const u8 sText_HelpEnded[] = _("{ENG}A: Return");
 static const u8 sText_Vs[] = _("{ENG}VS ");
@@ -6125,7 +6125,7 @@ static void DrawMulti(u8 body, u8 help)
     {
         static const u8 choose[] = _("{ENG}Choose a reserve for ");
         static const u8 switchOut[] = _("{ENG}Switch out position ");
-        static const u8 replaceHelp[] = _("{ENG}A: Send out   B: Forfeit");
+        static const u8 replaceHelp[] = _("{ENG}A: Send out   B: Quit?");
         static const u8 switchHelp[] = _("{ENG}A: Switch   B: Back");
         const bool8 switching = sBattle->screen == SCREEN_SWITCH;
         StringCopy(text, switching ? switchOut : choose);
@@ -6420,13 +6420,13 @@ void FrontierGcBattle_Start(void)
 }
 
 // M4-B1n: the rental battle of frontier_gc_rental.c, which has made the teams.
-// Always Single, three a side, request V26 (exporter generation 4) and every
+// Single, or Double since M4-B1p, three a side, request V26 (exporter generation 4) and every
 // strict rule: it names the version itself, so a later one does not change it.
 void FrontierGcBattle_StartRental(void)
 {
     sPendingPolicy = RESULT_POLICY_DISPLAY_ONLY;
     sPendingTrainer = TRAINER_CALVIN_1;
-    sPendingFormat = BATTLE_FORMAT_SINGLE;
+    sPendingFormat = FrontierGcRental_IsDouble() ? BATTLE_FORMAT_DOUBLE : BATTLE_FORMAT_SINGLE;
     sPendingRoster = BATTLE_APP_VERSION_RECOVERY;
     sPendingEndurance = FALSE;
     sPendingLab = 0;

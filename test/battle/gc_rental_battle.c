@@ -25,6 +25,8 @@
 // plays each on the GC core (tools/rental-check.sh).
 //   B1N_REQ id=1FPQR foe=F picks=P,Q,R built=B len=L   B1N_HEX id=.. off=O hex=..
 //   B1N_REFUSAL id=.. text                             B1N_SET (the teams)
+// M4-B1p (docs/b1p-rental-double.md): the same for the Double, ids 2FPQR. What
+// these tests ask for is Single unless sFormat says otherwise.
 
 #define HEX_BYTES 100
 #define V26 BATTLE_APP_VERSION_RECOVERY
@@ -41,13 +43,19 @@ static void AfterStart(void)
     UnlockPlayerFieldControls();
 }
 
-static void AskRental(u32 p, u32 q, u32 r, u32 foe)
+static void AskRentalAs(u32 format, u32 p, u32 q, u32 r, u32 foe)
 {
     const u8 picks[GC_RENTAL_TEAM] = {p, q, r};
+    FrontierGcRental_TestSetFormat(format);
     FrontierGcRental_TestSetTeam(picks, foe);
     FrontierGcRental_SetOutcome(GC_RENTAL_NOT_STARTED);  // as FrontierGcRental_Start
     FrontierGcBattle_StartRental();
     AfterStart();
+}
+
+static void AskRental(u32 p, u32 q, u32 r, u32 foe)
+{
+    AskRentalAs(GC_RENTAL_SINGLE, p, q, r, foe);
 }
 
 static void PrintRequest(u32 id, const BattleRequest *request)
@@ -92,11 +100,12 @@ static void ExpectSame(const PokemonRecord *sent, struct Pokemon *shown)
 }
 
 // Every ordered choice led by `lead`, against `foe`: 20 battles.
-static void AllChoices(u32 foe, u32 lead)
+static void AllChoices(u32 format, u32 foe, u32 lead)
 {
     struct Pokemon *shown = AllocZeroed(GC_RENTAL_CHOICES * sizeof(struct Pokemon));
     struct Pokemon *mons = AllocZeroed(BATTLE_MONS * sizeof(struct Pokemon));
     u32 battles = 0;
+    FrontierGcRental_TestSetFormat(format);
     for (u32 i = 0; i < GC_RENTAL_CHOICES; i++)
         FrontierGcRental_TestCreateChoice(i, &shown[i]);
     for (u32 q = 0; q < GC_RENTAL_CHOICES; q++)
@@ -104,11 +113,11 @@ static void AllChoices(u32 foe, u32 lead)
         {
             struct FrontierGcExportResult result;
             struct FrontierGcPendingTest pending;
-            const u32 id = 10000 + foe * 1000 + lead * 100 + q * 10 + r;
+            const u32 id = 10000 * (1 + format) + foe * 1000 + lead * 100 + q * 10 + r;
             const u32 picks[GC_RENTAL_TEAM] = {lead, q, r};
             if (q == lead || r == lead || r == q)
                 continue;
-            AskRental(lead, q, r, foe);
+            AskRentalAs(format, lead, q, r, foe);
             FrontierGcBattle_TestExportPending(&result, &pending, mons);
             if (!result.built || result.request == NULL)
             {
@@ -120,7 +129,8 @@ static void AllChoices(u32 foe, u32 lead)
             EXPECT_EQ(pending.appVersion, V26);
             EXPECT_EQ(pending.generation, FGC_EXPORT_GENERATION_E8);
             EXPECT_EQ(result.request->version, V26);
-            EXPECT_EQ(result.request->format, BATTLE_FORMAT_SINGLE);
+            EXPECT_EQ(result.request->format, format == GC_RENTAL_DOUBLE ? BATTLE_FORMAT_DOUBLE : BATTLE_FORMAT_SINGLE);
+            EXPECT_EQ(result.request->active_per_side, format == GC_RENTAL_DOUBLE ? 2 : 1);
             EXPECT_EQ(result.request->rules, RENTAL_RULES);
             EXPECT_EQ(result.request->reward_mode, 0);
             EXPECT_EQ(result.request->player_count, GC_RENTAL_TEAM);
@@ -140,7 +150,8 @@ static void AllChoices(u32 foe, u32 lead)
         }
     Free(mons);
     Free(shown);
-    Test_MgbaPrintf("B1N_LEAD foe=%d lead=%d built=%d", foe, lead, battles);
+    FrontierGcRental_TestSetFormat(GC_RENTAL_SINGLE);
+    Test_MgbaPrintf("B1N_LEAD format=%d foe=%d lead=%d built=%d", format, foe, lead, battles);
     EXPECT_EQ(battles, 20);
 }
 
@@ -149,7 +160,7 @@ TEST("GC rental: every choice against team A")
     u32 lead = 0;
     for (u32 k = 0; k < GC_RENTAL_CHOICES; k++)
         PARAMETRIZE { lead = k; }
-    AllChoices(0, lead);
+    AllChoices(GC_RENTAL_SINGLE, 0, lead);
 }
 
 TEST("GC rental: every choice against team B")
@@ -157,7 +168,7 @@ TEST("GC rental: every choice against team B")
     u32 lead = 0;
     for (u32 k = 0; k < GC_RENTAL_CHOICES; k++)
         PARAMETRIZE { lead = k; }
-    AllChoices(1, lead);
+    AllChoices(GC_RENTAL_SINGLE, 1, lead);
 }
 
 TEST("GC rental: every choice against team C")
@@ -165,18 +176,44 @@ TEST("GC rental: every choice against team C")
     u32 lead = 0;
     for (u32 k = 0; k < GC_RENTAL_CHOICES; k++)
         PARAMETRIZE { lead = k; }
-    AllChoices(2, lead);
+    AllChoices(GC_RENTAL_SINGLE, 2, lead);
 }
 
-TEST("GC rental: the teams, for the record")
+TEST("GC rental: every Double choice against team A")
+{
+    u32 lead = 0;
+    for (u32 k = 0; k < GC_RENTAL_CHOICES; k++)
+        PARAMETRIZE { lead = k; }
+    AllChoices(GC_RENTAL_DOUBLE, 0, lead);
+}
+
+TEST("GC rental: every Double choice against team B")
+{
+    u32 lead = 0;
+    for (u32 k = 0; k < GC_RENTAL_CHOICES; k++)
+        PARAMETRIZE { lead = k; }
+    AllChoices(GC_RENTAL_DOUBLE, 1, lead);
+}
+
+TEST("GC rental: every Double choice against team C")
+{
+    u32 lead = 0;
+    for (u32 k = 0; k < GC_RENTAL_CHOICES; k++)
+        PARAMETRIZE { lead = k; }
+    AllChoices(GC_RENTAL_DOUBLE, 2, lead);
+}
+
+static void PrintTeams(u32 format)
 {
     struct Pokemon *mon = AllocZeroed(BATTLE_MONS * sizeof(struct Pokemon));
     for (u32 k = 0; k < GC_RENTAL_CHOICES + GC_RENTAL_FOES * GC_RENTAL_TEAM; k++)
     {
+        static const u16 atPartner[] = {MOVE_PAIN_SPLIT, MOVE_STRENGTH_SAP, MOVE_LEECH_SEED};
         const bool32 foe = k >= GC_RENTAL_CHOICES;
         const u32 team = foe ? (k - GC_RENTAL_CHOICES) / GC_RENTAL_TEAM : 0;
         const u32 index = foe ? (k - GC_RENTAL_CHOICES) % GC_RENTAL_TEAM : k;
         struct Pokemon *m = mon;
+        FrontierGcRental_TestSetFormat(format);
         if (foe)
         {
             const u8 picks[GC_RENTAL_TEAM] = {0, 1, 2};
@@ -187,16 +224,31 @@ TEST("GC rental: the teams, for the record")
         {
             FrontierGcRental_TestCreateChoice(k, m);
         }
-        Test_MgbaPrintf("B1N_SET foe=%d team=%d index=%d set=%d species=%d ability=%d item=%d nature=%d stats=%d,%d,%d,%d,%d,%d moves=%d,%d,%d,%d",
-                        foe, team, index, FrontierGcRental_TestSet(foe, team, index), GetMonData(m, MON_DATA_SPECIES),
+        Test_MgbaPrintf("B1N_SET format=%d foe=%d team=%d index=%d set=%d species=%d ability=%d item=%d nature=%d stats=%d,%d,%d,%d,%d,%d moves=%d,%d,%d,%d",
+                        format, foe, team, index, FrontierGcRental_TestSet(foe, team, index), GetMonData(m, MON_DATA_SPECIES),
                         GetMonAbility(m), GetMonData(m, MON_DATA_HELD_ITEM), GetNature(m), GetMonData(m, MON_DATA_MAX_HP),
                         GetMonData(m, MON_DATA_ATK), GetMonData(m, MON_DATA_DEF), GetMonData(m, MON_DATA_SPATK),
                         GetMonData(m, MON_DATA_SPDEF), GetMonData(m, MON_DATA_SPEED), GetMonData(m, MON_DATA_MOVE1),
                         GetMonData(m, MON_DATA_MOVE2), GetMonData(m, MON_DATA_MOVE3), GetMonData(m, MON_DATA_MOVE4));
         EXPECT_EQ(GetMonData(m, MON_DATA_LEVEL), GC_RENTAL_LEVEL);
         EXPECT_EQ(GetNature(m), gBattleFrontierMons[FrontierGcRental_TestSet(foe, team, index)].nature);
+        // In the game these can be aimed at the partner, here they cannot.
+        for (u32 m = 0; m < MAX_MON_MOVES && format == GC_RENTAL_DOUBLE; m++)
+            for (u32 n = 0; n < ARRAY_COUNT(atPartner); n++)
+                EXPECT_NE(GetMonData(mon, MON_DATA_MOVE1 + m), atPartner[n]);
     }
+    FrontierGcRental_TestSetFormat(GC_RENTAL_SINGLE);
     Free(mon);
+}
+
+TEST("GC rental: the teams, for the record")
+{
+    PrintTeams(GC_RENTAL_SINGLE);
+}
+
+TEST("GC rental: the Double teams, for the record: no Pain Split, Strength Sap or Leech Seed")
+{
+    PrintTeams(GC_RENTAL_DOUBLE);
 }
 
 TEST("GC rental: the same Pokemon whatever the RNG, which is left as it was")
@@ -263,9 +315,12 @@ TEST("GC rental: the choice takes three different ones in order, and B takes bac
 
 // --------------------------------------------------------------- the outcome
 
+static EWRAM_DATA u32 sFormat = GC_RENTAL_SINGLE;  // of PlayOutcome
+
 // The first state of the battle, as the GC sends it (V9 and later).
 static u16 SendState(const struct GcModeHandler *mode, u8 phase, u8 outcome)
 {
+    const u32 active = sFormat == GC_RENTAL_DOUBLE ? 2 : 1;
     BattleRosterState *s = AllocZeroed(sizeof(*s));
     u8 *bytes = AllocZeroed(BATTLE_VOLATILE_STATE_BYTES);
     u8 out[16];
@@ -278,7 +333,7 @@ static u16 SendState(const struct GcModeHandler *mode, u8 phase, u8 outcome)
     for (u32 side = 0; side < 2; side++)
         for (u32 pos = 0; pos < BATTLE_FIELD_SLOTS; pos++)
             s->field_state.field[side][pos] = (BattleFieldMon){
-                pos == 0 ? GC_EXTRA_SLOT_BASE + side * GC_RENTAL_TEAM : BATTLE_SLOT_NONE, pos == 0 ? 100 : 0, pos == 0 ? 100 : 0};
+                pos < active ? GC_EXTRA_SLOT_BASE + side * GC_RENTAL_TEAM + pos : BATTLE_SLOT_NONE, pos < active ? 100 : 0, pos < active ? 100 : 0};
     for (u32 i = 0; i < BATTLE_MAX_PER_SIDE; i++)
         s->player[i] = (BattleFieldMon){i < GC_RENTAL_TEAM ? GC_EXTRA_SLOT_BASE + i : BATTLE_SLOT_NONE,
                                         i < GC_RENTAL_TEAM ? 100 : 0, i < GC_RENTAL_TEAM ? 100 : 0};
@@ -314,7 +369,7 @@ static u32 PlayOutcome(bool32 state, u8 stateOutcome, u8 result)
     const u8 *reason = NULL;
     bool8 changed = FALSE;
     u32 told;
-    AskRental(1, 0, 2, 0);
+    AskRentalAs(sFormat, 1, 0, 2, 0);
     mode = FrontierGcBattle_TestMode();
     EXPECT(mode->init(&reason));
     if (state)
@@ -334,7 +389,7 @@ static u32 PlayOutcome(bool32 state, u8 stateOutcome, u8 result)
     return told;
 }
 
-TEST("GC rental: the seven outcomes are told apart, each once")
+static void SevenOutcomes(void)
 {
     EXPECT_EQ(PlayOutcome(TRUE, OUTCOME_NONE, OUTCOME_WIN), GC_RENTAL_WIN);
     EXPECT_EQ(PlayOutcome(TRUE, OUTCOME_NONE, OUTCOME_LOSE), GC_RENTAL_LOSE);
@@ -345,6 +400,34 @@ TEST("GC rental: the seven outcomes are told apart, each once")
     EXPECT_EQ(PlayOutcome(FALSE, OUTCOME_NONE, 0), GC_RENTAL_NOT_STARTED);           // left while waiting, other version
     EXPECT_EQ(PlayOutcome(TRUE, OUTCOME_UNSUPPORTED, 0), GC_RENTAL_NOT_STARTED);     // refused by the GameCube
     EXPECT_EQ(PlayOutcome(TRUE, OUTCOME_UNSUPPORTED, OUTCOME_UNSUPPORTED), GC_RENTAL_NOT_STARTED);
+}
+
+TEST("GC rental: the seven outcomes are told apart, each once")
+{
+    SevenOutcomes();
+}
+
+TEST("GC rental: the seven outcomes of a Double are told apart, each once, and the next battle is Single again")
+{
+    struct FrontierGcExportResult result;
+    struct FrontierGcPendingTest pending;
+    struct Pokemon *mons = AllocZeroed(BATTLE_MONS * sizeof(struct Pokemon));
+    const u8 picks[GC_RENTAL_TEAM] = {0, 1, 2};
+    sFormat = GC_RENTAL_DOUBLE;
+    SevenOutcomes();
+    sFormat = GC_RENTAL_SINGLE;
+    // No format is asked for here: what TakeOutcome left.
+    EXPECT(!FrontierGcRental_IsDouble());
+    FrontierGcRental_TestSetTeam(picks, 0);
+    FrontierGcBattle_StartRental();
+    AfterStart();
+    FrontierGcBattle_TestExportPending(&result, &pending, mons);
+    EXPECT(result.built && result.request != NULL);
+    EXPECT_EQ(result.request->format, BATTLE_FORMAT_SINGLE);
+    EXPECT_EQ(result.request->player[0].record.species, SPECIES_TALONFLAME);
+    TRY_FREE_AND_SET_NULL(result.request);
+    Free(mons);
+    FrontierGcRental_TakeOutcome();
 }
 
 TEST("GC rental: a late result of the battle before is refused, and nothing of it stays")
@@ -380,34 +463,31 @@ TEST("GC rental: a late result of the battle before is refused, and nothing of i
 // One thing the strict battle cannot take, in the place of one rental's.
 enum { MIX_NONE, MIX_MOVE, MIX_ABILITY, MIX_ITEM, MIX_E7_ITEM, MIX_E7_MOVE, MIX_E7_ABILITY };
 
-TEST("GC rental: one thing the GameCube cannot run refuses the battle before the link")
+static const struct { u8 what; bool8 foe; } sMixes[] = {
+    {MIX_NONE, FALSE}, {MIX_NONE, TRUE},
+    {MIX_MOVE, FALSE}, {MIX_MOVE, TRUE},
+    {MIX_ABILITY, FALSE}, {MIX_ABILITY, TRUE},
+    {MIX_ITEM, FALSE}, {MIX_ITEM, TRUE},
+    {MIX_E7_ITEM, FALSE}, {MIX_E7_ITEM, TRUE},
+    {MIX_E7_MOVE, FALSE}, {MIX_E7_MOVE, TRUE},
+    {MIX_E7_ABILITY, FALSE}, {MIX_E7_ABILITY, TRUE},
+};
+
+static void RefuseOne(u32 format, u32 i)
 {
-    static const struct { u8 what; bool8 foe; } cases[] = {
-        {MIX_NONE, FALSE}, {MIX_NONE, TRUE},
-        {MIX_MOVE, FALSE}, {MIX_MOVE, TRUE},
-        {MIX_ABILITY, FALSE}, {MIX_ABILITY, TRUE},
-        {MIX_ITEM, FALSE}, {MIX_ITEM, TRUE},
-        {MIX_E7_ITEM, FALSE}, {MIX_E7_ITEM, TRUE},
-        {MIX_E7_MOVE, FALSE}, {MIX_E7_MOVE, TRUE},
-        {MIX_E7_ABILITY, FALSE}, {MIX_E7_ABILITY, TRUE},
-    };
     static const u8 abilityText[] = _("{ENG}Strict: ability not simulated"), moveText[] = _("{ENG}Strict: move not simulated"),
                     itemText[] = _("{ENG}Strict items");
-    u32 i = 0;
     struct Pokemon *mons = AllocZeroed(BATTLE_MONS * sizeof(struct Pokemon));
     const u8 *reason = NULL;
     bool32 built;
-    for (u32 k = 0; k < ARRAY_COUNT(cases); k++)
-        PARAMETRIZE { i = k; }
-
-    AskRental(1, 0, 3, 0);  // team A knows Taunt, so the E7 gate matters
+    AskRentalAs(format, 1, 0, 3, 0);  // team A knows Taunt, so the E7 gate matters
     for (u32 side = 0; side < 2; side++)
         for (u32 k = 0; k < GC_RENTAL_TEAM; k++)
             FrontierGcRental_CreateBattleMon(side, k, &mons[side * GC_RENTAL_TEAM + k]);
     {
-        struct Pokemon *mon = &mons[cases[i].foe ? 2 * GC_RENTAL_TEAM - 1 : GC_RENTAL_TEAM - 1];
+        struct Pokemon *mon = &mons[sMixes[i].foe ? 2 * GC_RENTAL_TEAM - 1 : GC_RENTAL_TEAM - 1];
         u16 item = ITEM_QUICK_CLAW, herb = ITEM_MENTAL_HERB;
-        switch (cases[i].what)
+        switch (sMixes[i].what)
         {
         case MIX_MOVE:
             SetMonMoveSlot(mon, MOVE_METRONOME, 3);
@@ -415,7 +495,7 @@ TEST("GC rental: one thing the GameCube cannot run refuses the battle before the
         case MIX_ABILITY:     // Blissey's Natural Cure: only the ability is not simulated
         case MIX_E7_ABILITY:  // Ditto's Imposter also closes the E7 gate, so Taunt is found first
             {
-                const bool32 ditto = cases[i].what == MIX_E7_ABILITY;
+                const bool32 ditto = sMixes[i].what == MIX_E7_ABILITY;
                 u16 none = ITEM_NONE;
                 u8 slot = ditto ? 2 : 0;
                 CreateMonWithIVs(mon, ditto ? SPECIES_DITTO : SPECIES_BLISSEY, GC_RENTAL_LEVEL, 0x4D0000, OTID_STRUCT_PLAYER_ID, 31);
@@ -439,20 +519,36 @@ TEST("GC rental: one thing the GameCube cannot run refuses the battle before the
         }
     }
     built = FrontierGcBattle_TestRentalRefusal(mons, &reason);
-    Test_MgbaPrintf("B1N_MIX what=%d foe=%d built=%d", cases[i].what, cases[i].foe, built);
+    Test_MgbaPrintf("B1N_MIX format=%d what=%d foe=%d built=%d", format, sMixes[i].what, sMixes[i].foe, built);
     if (reason != NULL)
         Test_MgbaPrintf("B1N_REFUSAL id=0 %S", reason);
     GcExtension_SetExtraMons(NULL, 0);
     Free(mons);
-    EXPECT_EQ(built, cases[i].what == MIX_NONE);
-    EXPECT_EQ(reason == NULL, cases[i].what == MIX_NONE);
+    EXPECT_EQ(built, sMixes[i].what == MIX_NONE);
+    EXPECT_EQ(reason == NULL, sMixes[i].what == MIX_NONE);
     if (reason != NULL)
     {
-        const u8 *want = cases[i].what == MIX_ABILITY ? abilityText : cases[i].what == MIX_ITEM ? itemText : moveText;
+        const u8 *want = sMixes[i].what == MIX_ABILITY ? abilityText : sMixes[i].what == MIX_ITEM ? itemText : moveText;
         EXPECT(memcmp(reason, want, StringLength(want)) == 0);
     }
     // The reception hears that nothing began.
     EXPECT_EQ(FrontierGcRental_TakeOutcome(), GC_RENTAL_NOT_STARTED);
+}
+
+TEST("GC rental: one thing the GameCube cannot run refuses the battle before the link")
+{
+    u32 c = 0;
+    for (u32 k = 0; k < ARRAY_COUNT(sMixes); k++)
+        PARAMETRIZE { c = k; }
+    RefuseOne(GC_RENTAL_SINGLE, c);
+}
+
+TEST("GC rental: one thing the GameCube cannot run refuses the Double before the link")
+{
+    u32 c = 0;
+    for (u32 k = 0; k < ARRAY_COUNT(sMixes); k++)
+        PARAMETRIZE { c = k; }
+    RefuseOne(GC_RENTAL_DOUBLE, c);
 }
 
 // Two teams of the M4-B1m investigation (its ids 2601 and 2602): every set is
@@ -507,7 +603,7 @@ static void HashSave(struct SaveHash *h)
     h->party = Hash(2166136261u, gParties, sizeof(gParties));
 }
 
-TEST("GC rental: SaveBlock1, SaveBlock2, the boxes and the parties stay as they were")
+static void SaveStays(void)
 {
     struct SaveHash before, after;
     CreateMonWithIVs(&gParties[B_TRAINER_PLAYER][0], SPECIES_WOBBUFFET, 33, 0x4D0001, OTID_STRUCT_PLAYER_ID, 7);
@@ -530,6 +626,18 @@ TEST("GC rental: SaveBlock1, SaveBlock2, the boxes and the parties stay as they 
     EXPECT_EQ(before.storage, after.storage);
     EXPECT_EQ(before.party, after.party);
     ZeroPlayerPartyMons();
+}
+
+TEST("GC rental: SaveBlock1, SaveBlock2, the boxes and the parties stay as they were")
+{
+    SaveStays();
+}
+
+TEST("GC rental: SaveBlock1, SaveBlock2, the boxes and the parties stay as they were after Doubles")
+{
+    sFormat = GC_RENTAL_DOUBLE;
+    SaveStays();
+    sFormat = GC_RENTAL_SINGLE;
 }
 
 TEST("GC rental: the four older battles after a rental are theirs, V12 and not strict")
