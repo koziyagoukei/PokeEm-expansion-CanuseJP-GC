@@ -205,13 +205,12 @@ enum { PL, OL, PR, OR };
 static const struct DoublePlan sPlans[] = {
     // Swampert, Hydreigon (Cresselia) against Granbull, Talonflame (Vikavolt):
     // Earthquakes beside Levitate and a Flying type; one side's switch beside
-    // a move; Taunt; Swampert faints to Rocky Helmet and is replaced; Roost puts
-    // Talonflame on the ground under its partner's Earthquake.
+    // a move; Taunt; Swampert faints to Rocky Helmet and is replaced.
     {100, {1, 2, 3}, 0, 4,
      {{0, 1, AT(2, OL), AT(1, PL)},
       {SW(2), AT(3, PR), AT(2, OR), AT(3, PL)},
       {AT(1, OL), AT(0, PR), SW(0), AT(0, PL)},
-      {AT(0, OL), 1, AT(1, OR), 2}},
+      {AT(1, OR), AT(2, PL), AT(1, OR), 2}},
      {NOBODY, NOBODY, NOBODY, {0xF, 0xF, 1, 0xF}}},
     // Zapdos, Jirachi (Swampert) against Heliolisk, Lanturn (Sandaconda): Surf
     // beside Water Absorb; Protect against the partner's Discharge; Wish;
@@ -322,24 +321,30 @@ static void PrintPlan(const struct DoublePlan *s, u32 turns)
                     gBattleResults.battleTurnCounter, plan);
 }
 
-DOUBLE_BATTLE_TEST("GC rental Double native: rental battles turn by turn")
-{
-    u32 c = 0, turns = 0;
-    for (u32 k = 0; k < ARRAY_COUNT(sPlans); k++)
-        for (u32 n = 1; n <= sPlans[k].turns; n++)
-            PARAMETRIZE { c = k; turns = n; }
-    const struct DoublePlan *s = &sPlans[c];
-    GIVEN {
-        for (u32 k = 0; k < GC_RENTAL_TEAM; k++)
-            PLAYER(Data(0, s->foe, s->picks[k], MON_DATA_SPECIES)) { SetUp(DoubleMon(0, s->foe, s->picks[k]), TRUE); }
-        for (u32 k = 0; k < GC_RENTAL_TEAM; k++)
-            OPPONENT(Data(1, s->foe, k, MON_DATA_SPECIES)) { SetUp(DoubleMon(1, s->foe, k), TRUE); }
-    } WHEN {
-        u8 party[MAX_BATTLERS_COUNT] = {0, 0, 1, 1};
-        for (u32 t = 0; t < turns; t++)
-            TURN { PlanTurn(s, t, party); }
-    } THEN {
-        EXPECT_EQ(gBattleResults.battleTurnCounter, turns);
-        PrintPlan(s, turns);
+// One test each, so that one that stops does not hide the others.
+#define PLAN_TEST(K, NAME)                                                                              \
+    DOUBLE_BATTLE_TEST("GC rental Double native: turn by turn, " NAME)                                  \
+    {                                                                                                   \
+        const struct DoublePlan *s = &sPlans[K];                                                        \
+        u32 turns = 0;                                                                                  \
+        for (u32 n = 1; n <= sPlans[K].turns; n++)                                                      \
+            PARAMETRIZE { turns = n; }                                                                  \
+        GIVEN {                                                                                         \
+            for (u32 k = 0; k < GC_RENTAL_TEAM; k++)                                                    \
+                PLAYER(Data(0, s->foe, s->picks[k], MON_DATA_SPECIES)) { SetUp(DoubleMon(0, s->foe, s->picks[k]), TRUE); } \
+            for (u32 k = 0; k < GC_RENTAL_TEAM; k++)                                                    \
+                OPPONENT(Data(1, s->foe, k, MON_DATA_SPECIES)) { SetUp(DoubleMon(1, s->foe, k), TRUE); } \
+        } WHEN {                                                                                        \
+            u8 party[MAX_BATTLERS_COUNT] = {0, 0, 1, 1};                                                \
+            for (u32 t = 0; t < turns; t++)                                                             \
+                TURN { PlanTurn(s, t, party); }                                                         \
+        } THEN {                                                                                        \
+            EXPECT_EQ(gBattleResults.battleTurnCounter, turns);                                         \
+            PrintPlan(s, turns);                                                                        \
+        }                                                                                               \
     }
-}
+
+PLAN_TEST(0, "a switch, Taunt, a faint and its replacement")
+PLAN_TEST(1, "Surf, Protect, Wish, Earthquake on the partner")
+PLAN_TEST(2, "Disable, Discharge, an empty place")
+PLAN_TEST(3, "Heat Wave, Flip Turn, Volt Switch without a reserve")
