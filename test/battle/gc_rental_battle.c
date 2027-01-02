@@ -528,7 +528,9 @@ static void RefuseOne(u32 format, u32 i)
     EXPECT_EQ(reason == NULL, sMixes[i].what == MIX_NONE);
     if (reason != NULL)
     {
-        const u8 *want = sMixes[i].what == MIX_ABILITY ? abilityText : sMixes[i].what == MIX_ITEM ? itemText : moveText;
+        // The Double's own side has no Taunt, so Ditto itself is the first one found there.
+        const bool32 ditto = format == GC_RENTAL_DOUBLE && sMixes[i].what == MIX_E7_ABILITY && !sMixes[i].foe;
+        const u8 *want = sMixes[i].what == MIX_ABILITY || ditto ? abilityText : sMixes[i].what == MIX_ITEM ? itemText : moveText;
         EXPECT(memcmp(reason, want, StringLength(want)) == 0);
     }
     // The reception hears that nothing began.

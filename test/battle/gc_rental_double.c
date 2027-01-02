@@ -205,12 +205,13 @@ enum { PL, OL, PR, OR };
 static const struct DoublePlan sPlans[] = {
     // Swampert, Hydreigon (Cresselia) against Granbull, Talonflame (Vikavolt):
     // Earthquakes beside Levitate and a Flying type; one side's switch beside
-    // a move; Taunt; Swampert faints to Rocky Helmet and is replaced.
+    // a move; Taunt; Swampert faints to Rocky Helmet and is replaced; Roost puts
+    // Talonflame on the ground under its partner's Earthquake.
     {100, {1, 2, 3}, 0, 4,
      {{0, 1, AT(2, OL), AT(1, PL)},
       {SW(2), AT(3, PR), AT(2, OR), AT(3, PL)},
       {AT(1, OL), AT(0, PR), SW(0), AT(0, PL)},
-      {AT(0, OL), AT(2, PL), AT(1, OR), 2}},
+      {AT(0, OL), 1, AT(1, OR), 2}},
      {NOBODY, NOBODY, NOBODY, {0xF, 0xF, 1, 0xF}}},
     // Zapdos, Jirachi (Swampert) against Heliolisk, Lanturn (Sandaconda): Surf
     // beside Water Absorb; Protect against the partner's Discharge; Wish;
