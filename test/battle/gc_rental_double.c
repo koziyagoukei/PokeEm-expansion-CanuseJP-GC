@@ -252,7 +252,12 @@ static void PlanTurn(const struct DoublePlan *s, u32 t, u8 *party)
         const u32 act = s->acts[t][b];
         struct BattlePokemon *battler = &gBattleMons[b];
         if (act == NO)
+        {
+            // Never asked for. Without a command the test runner would plan a
+            // Celebrate, which the fainted Pokemon has no room for.
+            MOVE(battler, Data(b & 1, s->foe, b & 1 ? party[b] : s->picks[party[b]], MON_DATA_MOVE4));
             continue;
+        }
         if (act & 0x80)
         {
             party[b] = act & 0xF;
